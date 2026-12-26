@@ -17,10 +17,13 @@ def applicazione(x: Optional[str]) -> str:
 def oggi() -> str: return time.strftime("%Y-%m-%d", time.gmtime())
 
 
+def _giorno(x: str) -> str: return data_ymd(x) or str(x or "").strip()[:40] or oggi()              # una data scritta male arriva a EOS, che la rifiuta: mai «oggi» in silenzio
+
+
 def corpo_valuta(domanda: str, docs: List[dict], risposta: str = "", *, app: str = "ragflow", memoria: bool = True, integrita: bool = True, as_of: str = "", caso: str = "", giro: int = 0, giri: int = 2, a_fondo: bool = False) -> dict:
     c: dict = {"question": domanda, "documents": docs, "output": {"detail": "full", "evidence": True}, "round": max(0, min(10, giro)), "max_rounds": max(0, min(10, giri))}
     if risposta.strip(): c["answer"] = risposta
-    c["as_of"] = data_ymd(as_of) or oggi()                                                # senza data EOS non esclude le versioni scadute
+    c["as_of"] = _giorno(as_of)                                                # senza data EOS non esclude le versioni scadute
     if re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", caso or ""): c["case_id"] = caso
     if not integrita: c["modules"] = {"integrity": "off"}                              # altrimenti automatico: chiesto «on» con un solo documento, EOS manda tutto in REVIEW (evaluation_unavailable)
     if memoria and risposta.strip(): c["reading"] = {"named_source": "graph"}              # due controlli per frase: G1V sulle fonti trovate, poi G1V sui fatti del grafo
@@ -45,7 +48,7 @@ def valuta(eos: EosClient, corpo: dict) -> Tuple[Esito, List[str]]:
 
 def controlla(eos: EosClient, domanda: str, docs: List[dict], istruzioni: str = "", as_of: str = "", secondi: float = 20) -> Esito:
     o: dict = {"injection_scan": True, "check_versions": True, "max_seconds": secondi}
-    o["as_of"] = data_ymd(as_of) or oggi()
+    o["as_of"] = _giorno(as_of)
     c: dict = {"question": domanda, "passages": per_prima(docs), "options": o}
     if istruzioni.strip(): c["system_prompt"] = istruzioni
     return eos.prima(c)
@@ -96,7 +99,7 @@ def dal_grafo(eos: EosClient, app: str, frasi: List[str], domanda: str, docs: Li
     S = [x.strip()[:4000] for x in dict.fromkeys(frasi) if x and x.strip()][:20]
     if not S: return []
     ids = [i for i in dict.fromkeys(str((d.get("source") or {}).get("id") or "")[:256] for d in docs) if i][:100]
-    r = eos.chiama("POST", "/v2/knowledge/facts", {"application": app, "statements": S, "question": domanda[:20000], "documents": ids, "as_of": data_ymd(as_of) or oggi(), "limit": n}, timeout=20)
+    r = eos.chiama("POST", "/v2/knowledge/facts", {"application": app, "statements": S, "question": domanda[:20000], "documents": ids, "as_of": _giorno(as_of), "limit": n}, timeout=20)
     return [{"content": x["text"], "title": x.get("title") or "", "metadata": {"source_id": x["document"], "document_name": x.get("title") or "", "_source": "eos_graph"}} for x in r.dati.get("data") or [] if isinstance(x, dict) and x.get("text")] if r.ok else []      # EOS prima della 1.6 o grafo vuoto: si va avanti senza
 
 

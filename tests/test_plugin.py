@@ -272,3 +272,10 @@ def test_pagine(p):
     ev = [json.loads(x[6:]) for x in api("chat", domanda=Q, eos="si").text.splitlines() if x.startswith("data: ")]
     assert [e["tipo"] for e in ev] == ["attesa", "testo", "verifica", "fine"] and "Turn EOS" not in ev[1]["testo"]
     senza = api("chat", domanda=Q, eos="no").text; assert '"verifica"' not in senza and "6 bar" in senza
+
+
+def test_risposta_fermata_intera_e_data_sbagliata():
+    from eos_core import servizio, vista; from eos_core.client import Esito
+    v = {"object": "eos.evaluation", "recommendation": {"action": "REGENERATE", "flagged": True, "status": "OK", "reason": "not_localized"}, "sentences": [{"id": 0, "start": 0, "end": 2, "text": "Ab", "status": "unverified", "cause": "not_localized"}]}
+    assert "does not hold as a whole" in vista.riepilogo(vista.costruisci(Esito(True, 200, v), "q", [{"text": "t"}], "Ab"))
+    assert servizio.corpo_valuta("q", [], "a", as_of="31/02/2026")["as_of"] == "31/02/2026" and servizio.corpo_valuta("q", [], "a", as_of="31/12/2025")["as_of"] == "2025-12-31"      # EOS rifiuta la prima: mai «oggi» in silenzio
