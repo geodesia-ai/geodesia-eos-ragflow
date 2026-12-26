@@ -4,7 +4,7 @@ import re, time
 from typing import List, Optional, Tuple
 from . import archivio, sicurezza, vista
 from .client import EosClient, Esito
-from .documenti import data_ymd, per_prima
+from .documenti import MAX_DOCUMENTI, DocumentiNonValidi, data_ymd, leggi_documenti, per_prima
 
 RE_APP = re.compile(r"^[a-z0-9._-]{1,64}$")
 GIORNI = 30
@@ -52,6 +52,31 @@ def controlla(eos: EosClient, domanda: str, docs: List[dict], istruzioni: str = 
     c: dict = {"question": domanda, "passages": per_prima(docs), "options": o}
     if istruzioni.strip(): c["system_prompt"] = istruzioni
     return eos.prima(c)
+
+
+MOTIVI = {"it": {"off_topic": "fuori tema", "duplicate": "ripetuto", "hidden_instruction": "istruzioni nascoste", "t": "EOS ha tolto {} brani su {} dal contesto"},
+          "en": {"off_topic": "off topic", "duplicate": "repeated", "hidden_instruction": "hidden instructions", "t": "EOS took {} of {} passages out of the context"}}
+
+
+def pulisci(eos: EosClient, domanda: str, righe: List[dict], as_of: str = "", secondi: float = 20) -> dict:
+    """I brani da dare al modello, come sono arrivati: fuori i ripetuti, quelli fuori tema e quelli con istruzioni nascoste. Decide solo EOS: se non risponde o non sa farlo restano tutti, e si dice."""
+    r = {"tieni": list(range(len(righe))), "tolti": [], "pulito": False, "errore": ""}
+    try: L = [(i, d[0]) for i, x in enumerate(righe) if (d := leggi_documenti([x]))]
+    except DocumentiNonValidi as e: r["errore"] = str(e); return r
+    if not L or not domanda.strip(): return r
+    if len(L) > MAX_DOCUMENTI: r["errore"] = f"more than {MAX_DOCUMENTI} documents"; return r
+    e = eos.prima({"question": domanda, "passages": per_prima([d for _, d in L]), "options": {"clean_context": True, "injection_scan": True, "check_versions": False, "max_seconds": secondi, "as_of": _giorno(as_of)}})
+    c = e.dati.get("clean_context") if e.ok else None; c = c if isinstance(c, dict) else {}; T = {x["passage"]: str(x.get("reason") or "") for x in c.get("removed") or [] if isinstance(x, dict) and type(x.get("passage")) is int}; K = c.get("kept")
+    if not isinstance(K, list) or not all(type(i) is int for i in K) or sorted([*K, *T]) != list(range(len(L))): r["errore"] = "clean_context_not_available" if e.ok or e.codice == "unknown_option" else e.codice or "eos_malformed"; return r
+    return {"tieni": [L[i][0] for i in K], "tolti": [{"riga": L[i][0], "motivo": T[i], "titolo": L[i][1].get("title", ""), "testo": L[i][1]["text"]} for i in sorted(T)], "pulito": c.get("topic_check") in ("read", "read_in_part", "restored"), "errore": "" if c.get("topic_check") != "not_read" else "topic_not_read"}
+
+
+def tolti_in_chat(p: dict, n: int, lingua: str) -> str:
+    """Una riga con il conto, poi che cosa e' uscito e perche' (al massimo sei)."""
+    M = MOTIVI.get(lingua, MOTIVI["en"])
+    if not p["tolti"]: return ""
+    breve = lambda s, k: vista._md(re.sub(r"!?\[[^\]]*\]\([^)]*\)", "", " ".join(s.split()))[:k])
+    return "🧹 " + M["t"].format(len(p["tolti"]), n) + ".\n\n" + "\n".join(f"- {M.get(x['motivo'], x['motivo'])}: {breve(x['titolo'], 60)} — {breve(x['testo'], 90)}…" for x in p["tolti"][:6])
 
 
 def pubblica(storage, v: dict, indirizzo: str, origine: str, giorni: int = GIORNI) -> Tuple[str, str]:

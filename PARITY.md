@@ -5,6 +5,7 @@ The Dify plugin is the reference: same functions, words, marks and outcomes, as 
 | Dify plugin | Here | What differs, and why |
 |---|---|---|
 | Check the context | yes | Runs inside every answer (*Was there enough information?*), and as the tool `check_context` |
+| Clean the context | yes | Runs inside every answer, before the model; also in the tool `check_context` (`documents`, `removed`) |
 | Verify the answer | yes | Runs on every answer without adding a node; also the tool `verify_answer` |
 | One rewrite of what does not hold | yes | Done by the plugin; in Dify you draw the branch |
 | Correct the prompt | yes | Tool `correct_prompt` (MCP or Invoke) |

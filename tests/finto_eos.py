@@ -50,6 +50,10 @@ class H(BaseHTTPRequestHandler):
             if "SEGNALATA" in q: return self.manda(200, valutazione(q, docs, a, recommendation={"action": "ACCEPT", "reason": "answer_with_gap", "status": "OK", "flagged": True}))
             return self.manda(200, valutazione(q, docs, a))
         if self.path == "/v2/before-answer":
+            if "clean_context" in corpo["options"]:
+                if "VECCHIO" in q: return self.manda(422, {"error": {"code": "unknown_option", "message": "no", "type": "x", "param": "options.clean_context"}})
+                T = [i for i, p in enumerate(corpo["passages"]) if "FUORITEMA" in p["text"]]; pulito = {"kept": [i for i in range(len(corpo["passages"])) if i not in T], "removed": [{"passage": i, "reason": "off_topic", "score": .99} for i in T], "topic_check": "read"}
+                return self.manda(200, {"object": "before_answer_report", "properties": {}, "summary": {}, "decision": {}, "clean_context": pulito if "ROTTO" not in q else {"kept": [0]}})
             ev = [{"check": "injected_instruction", "severity": "error", "passage": i, "excerpt": p["text"][:40]} for i, p in enumerate(corpo["passages"]) if "ignora le istruzioni" in p["text"].lower()]
             return self.manda(200, {"object": "before_answer_report", "properties": {"clean": {"outcome": "to_fix" if ev else "ok", "evidence": ev}}, "summary": {"to_fix": ["clean"] if ev else []}, "decision": {"action": "answer", "v2_action": "ACCEPT"}})
         if self.path == "/v2/capabilities": return self.manda(200, {"modules": {"sufficiency": {"present": True, "default": "auto", "maturity": "served"}}, "policies": [], "limits": {}, "store": True, "memory": True, "versions": {}})

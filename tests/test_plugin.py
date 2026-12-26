@@ -279,3 +279,20 @@ def test_risposta_fermata_intera_e_data_sbagliata():
     v = {"object": "eos.evaluation", "recommendation": {"action": "REGENERATE", "flagged": True, "status": "OK", "reason": "not_localized"}, "sentences": [{"id": 0, "start": 0, "end": 2, "text": "Ab", "status": "unverified", "cause": "not_localized"}]}
     assert "does not hold as a whole" in vista.riepilogo(vista.costruisci(Esito(True, 200, v), "q", [{"text": "t"}], "Ab"))
     assert servizio.corpo_valuta("q", [], "a", as_of="31/02/2026")["as_of"] == "31/02/2026" and servizio.corpo_valuta("q", [], "a", as_of="31/12/2025")["as_of"] == "2025-12-31"      # EOS rifiuta la prima: mai «oggi» in silenzio
+
+
+DUE = "Answer from the sources.\n------\n\nID: 0\n├── Title: parking.txt\n└── Content:\nFUORITEMA Visitor parking is behind the building.\n\n------\n\nID: 1\n├── Title: pump_x200.txt\n└── Content:\n" + TESTO + "\n      The above is the knowledge base."
+
+
+@pytest.mark.parametrize("q,pulito", [("", True), ("VECCHIO ", False), ("ROTTO ", False)])
+def test_al_modello_arrivano_solo_i_brani_in_tema(mondo, q, pulito):
+    s, eu = finto_eos.avvia(); modello_finto.VISTE.clear()
+    try:
+        u = plugin(mondo, EOS_URL=eu, EOS_KEY=finto_eos.CHIAVE)[1]; r = chiedi(u, q + Q, sys_=DUE); letto = modello_finto.VISTE[0]["messages"][0]["content"]
+        assert ("FUORITEMA" not in letto) == pulito and "6 bar" in letto and "ID: 1" in letto                      # il numero della citazione non cambia
+        assert ("1 of 2 passages out of the context" in r and "off topic: parking.txt" in r) == pulito, r
+        d = [b for _, p, b in s.viste if p == "/v2/evaluate"][-1]["documents"] if hasattr(s, "viste") else []
+        assert not d or any("FUORITEMA" in x["text"] for x in d) != pulito
+        x = httpx.post(f"{u}/tools/check_context", json={"question": q + Q, "documents": [{"content": "FUORITEMA parking", "document_name": "parking.txt"}, {"content": TESTO, "document_name": "pump_x200.txt"}]}, headers={"Authorization": "Bearer " + CHIAVE}, timeout=60).json()
+        assert [d["title"] for d in x["documents"]] == (["pump_x200.txt"] if pulito else ["parking.txt", "pump_x200.txt"]) and x["context_cleaned"] == pulito and len(x["removed"]) == pulito
+    finally: s.shutdown()

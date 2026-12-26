@@ -10,7 +10,7 @@ from eos_core.client import Esito
 from eos_core.documenti import leggi_documenti
 
 from . import scelta
-from .prompt import brani, con_brani, con_citazioni, pulisci, senza_citazioni, senza_rapporti, testo
+from .prompt import brani, con_brani, con_citazioni, pulisci, senza_brani, senza_citazioni, senza_rapporti, testo
 
 log = logging.getLogger("eos")
 # inizio del prompt di sistema della seconda chiamata «cite» degli agenti (internal/agent/component/prompts/citation.go:52)
@@ -120,7 +120,7 @@ def rispondi(imp, corpo: dict, llm: Callable[[list], dict]) -> dict:
             _nomi(rf, q, grezzi); docs = leggi_documenti(_arricchisci(grezzi, rf))
             avvisi += registro.aspetta(w, [(d.get("source") or {}).get("id") for d in docs])
             docs = leggi_documenti(_arricchisci(grezzi, rf))                        # ora i nomi sono noti
-        ctx, val, extra, aggiunti, G = None, Esito(False, codice="no_documents"), "", [], []
+        ctx, val, extra, aggiunti, G, tolti = None, Esito(False, codice="no_documents"), "", [], [], ""
         if docs:
             with ThreadPoolExecutor(2) as ex:
                 f = ex.submit(servizio.controlla, e, q, docs); val, av = servizio.valuta(e, servizio.corpo_valuta(q, docs, app=imp.app)); prima = f.result()
@@ -130,7 +130,12 @@ def rispondi(imp, corpo: dict, llm: Callable[[list], dict]) -> dict:
                 S = _altra_ricerca(rf, ctx["ricerche"], docs)
                 visti = {x["text"] for x in docs}
                 aggiunti = [d for d in _unisci(leggi_documenti(G), leggi_documenti(_arricchisci(S, rf))) if d["text"] not in visti]
-                extra = servizio.brani_in_testo([{"title": d.get("title", ""), "content": d["text"]} for d in aggiunti], lingua)
+            P = servizio.pulisci(e, q, grezzi + aggiunti)                            # al modello arrivano solo i brani che EOS tiene: quelli di RAGFlow e quelli aggiunti
+            tieni = set(P["tieni"]); tolti = servizio.tolti_in_chat(P, len(grezzi) + len(aggiunti), lingua)
+            if P["errore"]: avvisi.append("plugin:contesto_non_pulito:" + P["errore"])
+            msgs = senza_brani(msgs, {i for i in range(len(grezzi)) if i not in tieni})
+            aggiunti = [d for i, d in enumerate(aggiunti, len(grezzi)) if i in tieni]; docs = leggi_documenti([d for i, d in enumerate(grezzi) if i in tieni])
+            extra = servizio.brani_in_testo([{"title": d.get("title", ""), "content": d["text"]} for d in aggiunti], lingua) if aggiunti else ""
         tutti = _unisci(aggiunti, docs, massimo=18)
     except Exception as x:                                                           # noqa: BLE001 - mai «verificata» se qualcosa si rompe
         log.exception("context step failed"); m = llm(msgs)
@@ -168,7 +173,7 @@ def rispondi(imp, corpo: dict, llm: Callable[[list], dict]) -> dict:
         consegna = con_citazioni(consegna, v, grezzi)
         sufficienza = ""
         if ctx:
-            suff = "\n\n".join(x for x in (vista.riga_sufficienza(vista.costruisci(val, q, [], ""), lingua), vista.T[lingua]["aggiunti"].format(len(G)) if G else "",
+            suff = "\n\n".join(x for x in (vista.riga_sufficienza(vista.costruisci(val, q, [], ""), lingua), vista.T[lingua]["aggiunti"].format(len(G)) if G else "", tolti,
                                             vista.bottoni_ricerca(ctx["ricerche"], lingua, imp.pagine) if not ctx["basta"] else "",
                                             L["nascoste"].format(", ".join(str(i + 1) for i in ctx["sospetti"])) if ctx["istruzioni_nascoste"] else "") if x)
             sufficienza = f"---\n\n**{vista.T[lingua]['basta_t']}**\n\n{suff}"

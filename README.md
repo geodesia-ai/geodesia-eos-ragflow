@@ -39,6 +39,14 @@ Each answer starts with **With EOS** and its buttons, followed by the answer, *W
 - **Search buttons** open the EOS Chat page with the search already written.
 - To fix the mode for a chat, add the model also as `name@deep` or `name@off`, with `EOS_CHAT_SWITCH=false` to hide the buttons.
 
+## The clean context
+
+Before the model reads them, EOS takes out of the passages found those that are **off topic** for the question, **repeated**, or with **hidden instructions**, and says which and why in the answer. The other citation numbers do not change.
+
+- EOS decides, not the plugin. It needs EOS 1.12 or later: with an earlier one, or if EOS does not reply, nothing is taken out and `context_cleaned` is false.
+- When in doubt a passage stays. If the passages were enough to answer and without the off topic ones they are not, some of these come back, the nearest to the subject first, until they are enough again. If all are off topic, the nearest one stays.
+- A passage on the same subject but about another case (for example the dose for children when the question is about adults) counts as on topic. The check of the answer looks at that.
+
 ## Online check
 
 **Online check** is a second look on the web, after the check on your documents. It needs EOS 1.10 with the online check switched on by its administrator.

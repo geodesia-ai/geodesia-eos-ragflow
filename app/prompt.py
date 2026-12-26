@@ -103,6 +103,26 @@ def con_citazioni(risposta: str, v: dict, brani_ragflow: List[dict]) -> str:
     return risposta if messi else risposta + " <!-- [ID:0] -->"
 
 
+def senza_brani(messaggi: List[dict], via: set) -> List[dict]:
+    """Toglie dal messaggio di sistema i brani con questi numeri (l'ordine di `brani`). Gli altri restano come li ha scritti RAGFlow, con il loro ID: le citazioni non si spostano."""
+    if not via: return messaggi
+    out = [dict(m) for m in messaggi]
+    for m in out:
+        if m.get("role") != "system" or not isinstance(m.get("content"), str): continue
+        c = m["content"]; x = TAG.search(c); a, b = x.span(1) if x else (0, len(c)); z = c[a:b]; rx = BLOCCO if BLOCCO.search(z) else AGENTE if AGENTE.search(z) else None
+        if rx is None: m["content"] = c[:a] + c[b:] if x and 0 in via else c; break
+        I = [y.start() for y in rx.finditer(z)] + [len(z)]; n, pezzi = 0, [z[:I[0]]]
+        for i, j in zip(I, I[1:]):
+            p = z[i:j]; vero = _blocco(p.split("\n", 1)[1] if rx is BLOCCO and not p.startswith("ID: ") else p) if rx is BLOCCO else _taglia(rx.sub("", p, count=1))
+            if not vero: pezzi.append(p); continue                           # senza testo: `brani` non lo conta
+            if n in via:
+                k = min((y for f in FINE if (y := p.find(f)) >= 0), default=-1); pezzi.append(p[k:] if k >= 0 else "")            # dopo l'ultimo brano restano le istruzioni di RAGFlow
+            else: pezzi.append(p)
+            n += 1
+        m["content"] = c[:a] + "".join(pezzi) + c[b:]; break
+    return out
+
+
 def con_brani(messaggi: List[dict], extra: str) -> List[dict]:
     """Aggiunge brani al messaggio di sistema, dentro <sources> se c'è."""
     if not extra: return messaggi

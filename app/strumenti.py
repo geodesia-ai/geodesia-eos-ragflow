@@ -34,8 +34,10 @@ def check_context(imp, p: dict) -> dict:
             f = ex.submit(servizio.controlla, e, q, docs, str(p.get("instructions") or ""), str(p.get("as_of") or "")); val, a = servizio.valuta(e, servizio.corpo_valuta(q, docs, app=imp.app, as_of=str(p.get("as_of") or ""))); prima = f.result(); av += a
     r = servizio.esito_contesto(val, av, prima)
     G = servizio.dal_grafo(e, imp.app, r["mancanti"][:6] + r["ricerche"][:4] + [q], q, docs, str(p.get("as_of") or ""), 10) if val.ok and docs and not r["basta"] else []
-    return {"enough": r["basta"], "action": r["azione"], "missing": r["mancanti"], "searches": r["ricerche"], "hidden_instructions": r["istruzioni_nascoste"], "suspect_documents": r["sospetti"],
-            "graph_passages": G, "warnings": av, "verified": val.ok, "error": val.codice}
+    P = servizio.pulisci(e, q, docs + G, str(p.get("as_of") or "")); tieni, n = set(P["tieni"]), len(docs)
+    if P["errore"]: av.append("plugin:contesto_non_pulito:" + P["errore"])
+    return {"documents": [{"title": d.get("title", ""), "content": d.get("text") or d.get("content") or ""} for i, d in enumerate(docs + G) if i in tieni], "removed": [{"title": x["titolo"], "content": x["testo"], "reason": x["motivo"]} for x in P["tolti"]], "context_cleaned": P["pulito"], "enough": r["basta"], "action": r["azione"], "missing": r["mancanti"], "searches": r["ricerche"], "hidden_instructions": r["istruzioni_nascoste"], "suspect_documents": r["sospetti"],
+            "graph_passages": [d for i, d in enumerate(G, n) if i in tieni], "warnings": av, "verified": val.ok, "error": val.codice}
 
 
 def verify_answer(imp, p: dict) -> dict:
