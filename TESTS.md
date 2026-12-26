@@ -3,7 +3,7 @@
 | What | Result |
 |---|---|
 | `tests/test_plugin.py`: the code of the EOS service with a fake engine, a fake model, a fake RAGFlow, and EOS failures (down, broken replies, unknown action) | 26 of 26 passed, 26 December 2026 |
-| A real RAGFlow 1.1.0 chat with EOS 1.11.0 and a real language model, one test document, one question in four modes: EOS, Think deeper, Online check, EOS off | all four answered as expected, 26 December 2026 |
+| A real RAGFlow 1.1.0 chat with EOS 1.11.1 and a real language model, one test document, one question in four modes: EOS, Think deeper, Online check, EOS off | all four answered as expected, 26 December 2026 |
 
 Screenshots of a real RAGFlow are in `screenshots/`. They were taken on 25 December 2026 with a fake engine behind EOS, so their judgements are only examples.
 
