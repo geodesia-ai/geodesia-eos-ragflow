@@ -128,7 +128,7 @@ def stato(vista: dict, lingua: str = "en", pulsante=None, pagine: str = "", bott
     «online» o «both»: think deeper e online check si accendono uno per uno. `bottone_rete` è falso se l'amministratore ha già deciso per l'online check."""
     L = T.get(lingua, T["en"]); off = vista["azione"] == SPENTO; r = L["st_off"] if off else L["st_nv"] if vista["azione"] == NON_VERIFICATO else L["st_on"]
     fondo, rete = bool(vista.get("a_fondo")), bool(vista.get("in_rete")) and not off
-    r += (" " + L["a_fondo"] if fondo else "") + (" " + L["rete"] if rete else "")
+    r += (". " + L["a_fondo"] if fondo else "") + ((" " if fondo else ". ") + L["rete"] if rete else "")
     if not pulsante: return r
     modo = lambda f, o: ("both" if o else "deep") if f else ("online" if o else "std")
     spunta = lambda acceso, altro, nome: " " + bottone(f'{"☑" if acceso else "☐"} {nome}', pulsante(altro), pagine, acceso)
