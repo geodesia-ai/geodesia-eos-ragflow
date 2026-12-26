@@ -5,6 +5,8 @@ S = os.environ["EOS_SOURCE"]; sys.path[:0] = [S, S + "/prove"]      # la cartell
 import finto_grafo, uvicorn
 
 if __name__ == "__main__":
+    import re, rag_verify as RV              # il motore finto conta le parole: della lettura insieme alla domanda («This statement is about «...»: frase») guarda solo la frase
+    vera = RV.FakeEngine.read_p; RV.FakeEngine.read_p = lambda self, items: vera(self, [(x[0], re.sub(r"^This statement is about «.*?»: ", "", x[1], flags=re.S), *x[2:]) for x in items])
     a, _ = finto_grafo.app(sys.argv[2])
     if os.environ.get("FINTO_WEB"):              # la rotta vera di /v2/online/check con il web finto: nessuna ricerca esce davvero
         os.environ["EOS_ONLINE_SEARCH_URL"] = "http://rete-finta.invalid"

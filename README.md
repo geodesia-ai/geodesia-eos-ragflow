@@ -39,6 +39,10 @@ Each answer starts with **With EOS** and its buttons, followed by the answer, *W
 - **Search buttons** open the EOS Chat page with the search already written.
 - To fix the mode for a chat, add the model also as `name@deep` or `name@off`, with `EOS_CHAT_SWITCH=false` to hide the buttons.
 
+## True, but for another case
+
+With EOS on, every accepted sentence is read once more together with the question. A sentence that the document does say, but about another product, patient, rule or condition, is shown as not verified, and the report says what it holds for when EOS can tell. This reading needs EOS 1.8 or newer. It can also stop a few true sentences: in our own small test, labelled by an AI, EOS accepted 83 true sentences out of 89 without it and 78 with it, while the sentences about another case that got through went from 15 to 5 out of 34.
+
 ## The clean context
 
 Before the model reads them, EOS takes out of the passages found those that are **off topic** for the question, **repeated**, or with **hidden instructions**, and says which and why in the answer. The other citation numbers do not change.

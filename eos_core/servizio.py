@@ -26,7 +26,7 @@ def corpo_valuta(domanda: str, docs: List[dict], risposta: str = "", *, app: str
     c["as_of"] = _giorno(as_of)                                                # senza data EOS non esclude le versioni scadute
     if re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", caso or ""): c["case_id"] = caso
     if not integrita: c["modules"] = {"integrity": "off"}                              # altrimenti automatico: chiesto «on» con un solo documento, EOS manda tutto in REVIEW (evaluation_unavailable)
-    if memoria and risposta.strip(): c["reading"] = {"named_source": "graph"}              # due controlli per frase: G1V sulle fonti trovate, poi G1V sui fatti del grafo
+    if memoria and risposta.strip(): c["reading"] = {"named_source": "graph", "question_scope": "on"}              # tre controlli per frase: G1V sulle fonti trovate, sui fatti del grafo, e insieme alla domanda (vera, ma per un altro caso?)
     if a_fondo and risposta.strip(): c["reading"] = {**c.get("reading", {}), "depth": "deep"}                       # «think deeper»: EOS rilegge le frasi accettate in più modi
     if memoria: c["knowledge"] = {"application": app, "mode": "private_stateful"}; c["receipt"] = {"return": True, "store": True}
     return c
@@ -39,6 +39,7 @@ def valuta(eos: EosClient, corpo: dict) -> Tuple[Esito, List[str]]:
     while True:
         e = eos.valuta(corpo)
         if e.stato == 400 and "depth" in corpo.get("reading", {}) and (e.param or "").startswith("reading"): corpo["reading"] = {k: x for k, x in corpo["reading"].items() if k != "depth"}; avvisi.append("plugin:think_deeper_non_disponibile"); continue       # EOS prima della 1.9
+        if e.stato == 400 and "question_scope" in corpo.get("reading", {}) and (e.param or "").startswith("reading"): corpo["reading"] = {k: x for k, x in corpo["reading"].items() if k != "question_scope"}; avvisi.append("plugin:lettura_con_la_domanda_non_disponibile"); continue       # EOS prima della 1.8
         if e.stato == 400 and "reading" in corpo and (e.param or "").startswith("reading"): corpo.pop("reading"); avvisi.append("plugin:controllo_sul_grafo_non_disponibile"); continue       # EOS prima della 1.5
         if e.ok or e.stato != 400 or e.codice not in ("module_not_available", "store_disabled", "invalid_modules"): return e, avvisi
         for campo in ("receipt", "knowledge", "modules"):
