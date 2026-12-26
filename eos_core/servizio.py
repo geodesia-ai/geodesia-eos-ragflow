@@ -60,7 +60,7 @@ MOTIVI = {"it": {"off_topic": "fuori tema", "duplicate": "ripetuto", "hidden_ins
 
 
 def pulisci(eos: EosClient, domanda: str, righe: List[dict], as_of: str = "", secondi: float = 20) -> dict:
-    """I brani da dare al modello, come sono arrivati: fuori i ripetuti, quelli fuori tema e quelli con istruzioni nascoste. Decide solo EOS: se non risponde o non sa farlo restano tutti, e si dice."""
+    """I brani da dare al modello, come sono arrivati: fuori i ripetuti e quelli con istruzioni nascoste. Decide solo EOS: se non risponde o non sa farlo restano tutti, e si dice."""
     r = {"tieni": list(range(len(righe))), "tolti": [], "pulito": False, "errore": ""}
     try: L = [(i, d[0]) for i, x in enumerate(righe) if (d := leggi_documenti([x]))]
     except DocumentiNonValidi as e: r["errore"] = str(e); return r
@@ -69,7 +69,7 @@ def pulisci(eos: EosClient, domanda: str, righe: List[dict], as_of: str = "", se
     e = eos.prima({"question": domanda, "passages": per_prima([d for _, d in L]), "options": {"clean_context": True, "completion_queries": False, "injection_scan": True, "check_versions": False, "max_seconds": secondi, "as_of": _giorno(as_of)}})
     c = e.dati.get("clean_context") if e.ok else None; c = c if isinstance(c, dict) else {}; T = {x["passage"]: str(x.get("reason") or "") for x in c.get("removed") or [] if isinstance(x, dict) and type(x.get("passage")) is int}; K = c.get("kept")
     if not isinstance(K, list) or not all(type(i) is int for i in K) or sorted([*K, *T]) != list(range(len(L))): r["errore"] = "clean_context_not_available" if e.ok or e.codice == "unknown_option" else e.codice or "eos_malformed"; return r
-    return {"tieni": [L[i][0] for i in K], "tolti": [{"riga": L[i][0], "motivo": T[i], "titolo": L[i][1].get("title", ""), "testo": L[i][1]["text"]} for i in sorted(T)], "pulito": c.get("topic_check") in ("read", "read_in_part", "restored"), "errore": "" if c.get("topic_check") != "not_read" else "topic_not_read"}
+    return {"tieni": [L[i][0] for i in K], "tolti": [{"riga": L[i][0], "motivo": T[i], "titolo": L[i][1].get("title", ""), "testo": L[i][1]["text"]} for i in sorted(T)], "pulito": c.get("topic_check") in ("read", "read_in_part", "restored", "not_requested"), "errore": "" if c.get("topic_check") != "not_read" else "topic_not_read"}
 
 
 def tolti_in_chat(p: dict, n: int, lingua: str) -> str:
