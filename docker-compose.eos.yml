@@ -1,0 +1,18 @@
+# Geodesia EOS plugin for RAGFlow. Copy this folder to ragflow/docker/eos, then run from ragflow/docker:
+#   docker compose -f docker-compose.yml -f eos/docker-compose.eos.yml up -d --build eos-plugin
+services:
+  eos-plugin:
+    build: ./eos
+    image: geodesia-eos-ragflow:0.1.0
+    env_file: ./eos/eos.env
+    ports:
+      - "127.0.0.1:${EOS_PLUGIN_PORT:-8780}:8780"   # pages have no password: keep them inside your network
+    volumes:
+      - eos-plugin-data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - ragflow
+    restart: unless-stopped
+volumes:
+  eos-plugin-data:

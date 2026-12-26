@@ -1,0 +1,278 @@
+{
+ "components": {
+  "begin": {
+   "obj": {
+    "component_name": "Begin",
+    "params": {
+     "enablePrologue": true,
+     "inputs": {},
+     "mode": "conversational",
+     "prologue": "Ask me about your documents. Every sentence is checked by Geodesia EOS."
+    }
+   },
+   "upstream": [],
+   "downstream": [
+    "Retrieval:EosSources"
+   ]
+  },
+  "Retrieval:EosSources": {
+   "obj": {
+    "component_name": "Retrieval",
+    "params": {
+     "cross_languages": [],
+     "empty_response": "",
+     "dataset_ids": [],
+     "retrieval_from": "dataset",
+     "keywords_similarity_weight": 0.7,
+     "meta_data_filter": {},
+     "outputs": {
+      "formalized_content": {
+       "type": "string",
+       "value": ""
+      }
+     },
+     "query": "{sys.query}",
+     "rerank_id": "",
+     "similarity_threshold": 0.2,
+     "top_k": 1024,
+     "top_n": 8,
+     "use_kg": false
+    }
+   },
+   "upstream": [
+    "begin"
+   ],
+   "downstream": [
+    "Agent:EosAnswer"
+   ]
+  },
+  "Agent:EosAnswer": {
+   "obj": {
+    "component_name": "Agent",
+    "params": {
+     "cite": false,
+     "delay_after_error": 1,
+     "description": "",
+     "exception_default_value": "",
+     "exception_goto": [],
+     "exception_method": "",
+     "frequencyPenaltyEnabled": false,
+     "frequency_penalty": 0.7,
+     "llm_id": "",
+     "maxTokensEnabled": false,
+     "max_retries": 3,
+     "max_rounds": 1,
+     "max_tokens": 1024,
+     "mcp": [],
+     "message_history_window_size": 6,
+     "outputs": {
+      "content": {
+       "type": "string",
+       "value": ""
+      }
+     },
+     "presencePenaltyEnabled": false,
+     "presence_penalty": 0.4,
+     "prompts": [
+      {
+       "role": "user",
+       "content": "{sys.query}"
+      }
+     ],
+     "sys_prompt": "Answer the question using only the sources. Cite them.\n<sources>\n{Retrieval:EosSources@formalized_content}\n</sources>",
+     "temperature": 0.1,
+     "temperatureEnabled": false,
+     "tools": [],
+     "topPEnabled": false,
+     "top_p": 0.3,
+     "user_prompt": "",
+     "visual_files_var": ""
+    }
+   },
+   "upstream": [
+    "Retrieval:EosSources"
+   ],
+   "downstream": [
+    "Message:EosReply"
+   ]
+  },
+  "Message:EosReply": {
+   "obj": {
+    "component_name": "Message",
+    "params": {
+     "content": [
+      "{Agent:EosAnswer@content}"
+     ]
+    }
+   },
+   "upstream": [
+    "Agent:EosAnswer"
+   ],
+   "downstream": []
+  }
+ },
+ "graph": {
+  "nodes": [
+   {
+    "id": "begin",
+    "type": "beginNode",
+    "position": {
+     "x": 0,
+     "y": 200
+    },
+    "sourcePosition": "right",
+    "targetPosition": "left",
+    "data": {
+     "label": "Begin",
+     "name": "begin",
+     "form": {
+      "enablePrologue": true,
+      "inputs": {},
+      "mode": "conversational",
+      "prologue": "Ask me about your documents. Every sentence is checked by Geodesia EOS."
+     }
+    }
+   },
+   {
+    "id": "Retrieval:EosSources",
+    "type": "retrievalNode",
+    "position": {
+     "x": 350,
+     "y": 200
+    },
+    "sourcePosition": "right",
+    "targetPosition": "left",
+    "data": {
+     "label": "Retrieval",
+     "name": "Sources",
+     "form": {
+      "cross_languages": [],
+      "empty_response": "",
+      "dataset_ids": [],
+      "retrieval_from": "dataset",
+      "keywords_similarity_weight": 0.7,
+      "meta_data_filter": {},
+      "outputs": {
+       "formalized_content": {
+        "type": "string",
+        "value": ""
+       }
+      },
+      "query": "{sys.query}",
+      "rerank_id": "",
+      "similarity_threshold": 0.2,
+      "top_k": 1024,
+      "top_n": 8,
+      "use_kg": false
+     }
+    }
+   },
+   {
+    "id": "Agent:EosAnswer",
+    "type": "agentNode",
+    "position": {
+     "x": 700,
+     "y": 200
+    },
+    "sourcePosition": "right",
+    "targetPosition": "left",
+    "data": {
+     "label": "Agent",
+     "name": "Answer checked by EOS",
+     "form": {
+      "cite": false,
+      "delay_after_error": 1,
+      "description": "",
+      "exception_default_value": "",
+      "exception_goto": [],
+      "exception_method": "",
+      "frequencyPenaltyEnabled": false,
+      "frequency_penalty": 0.7,
+      "llm_id": "",
+      "maxTokensEnabled": false,
+      "max_retries": 3,
+      "max_rounds": 1,
+      "max_tokens": 1024,
+      "mcp": [],
+      "message_history_window_size": 6,
+      "outputs": {
+       "content": {
+        "type": "string",
+        "value": ""
+       }
+      },
+      "presencePenaltyEnabled": false,
+      "presence_penalty": 0.4,
+      "prompts": [
+       {
+        "role": "user",
+        "content": "{sys.query}"
+       }
+      ],
+      "sys_prompt": "Answer the question using only the sources. Cite them.\n<sources>\n{Retrieval:EosSources@formalized_content}\n</sources>",
+      "temperature": 0.1,
+      "temperatureEnabled": false,
+      "tools": [],
+      "topPEnabled": false,
+      "top_p": 0.3,
+      "user_prompt": "",
+      "visual_files_var": ""
+     }
+    }
+   },
+   {
+    "id": "Message:EosReply",
+    "type": "messageNode",
+    "position": {
+     "x": 1050,
+     "y": 200
+    },
+    "sourcePosition": "right",
+    "targetPosition": "left",
+    "data": {
+     "label": "Message",
+     "name": "Reply",
+     "form": {
+      "content": [
+       "{Agent:EosAnswer@content}"
+      ]
+     }
+    }
+   }
+  ],
+  "edges": [
+   {
+    "id": "e1",
+    "source": "begin",
+    "sourceHandle": "start",
+    "target": "Retrieval:EosSources",
+    "targetHandle": "end"
+   },
+   {
+    "id": "e2",
+    "source": "Retrieval:EosSources",
+    "sourceHandle": "start",
+    "target": "Agent:EosAnswer",
+    "targetHandle": "end"
+   },
+   {
+    "id": "e3",
+    "source": "Agent:EosAnswer",
+    "sourceHandle": "start",
+    "target": "Message:EosReply",
+    "targetHandle": "end"
+   }
+  ]
+ },
+ "globals": {
+  "sys.conversation_turns": 0,
+  "sys.files": [],
+  "sys.history": [],
+  "sys.query": "",
+  "sys.user_id": ""
+ },
+ "history": [],
+ "path": [],
+ "retrieval": [],
+ "variables": {}
+}
