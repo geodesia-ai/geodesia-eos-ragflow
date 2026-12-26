@@ -65,7 +65,7 @@ def pulisci(eos: EosClient, domanda: str, righe: List[dict], as_of: str = "", se
     except DocumentiNonValidi as e: r["errore"] = str(e); return r
     if not L or not domanda.strip(): return r
     if len(L) > MAX_DOCUMENTI: r["errore"] = f"more than {MAX_DOCUMENTI} documents"; return r
-    e = eos.prima({"question": domanda, "passages": per_prima([d for _, d in L]), "options": {"clean_context": True, "injection_scan": True, "check_versions": False, "max_seconds": secondi, "as_of": _giorno(as_of)}})
+    e = eos.prima({"question": domanda, "passages": per_prima([d for _, d in L]), "options": {"clean_context": True, "completion_queries": False, "injection_scan": True, "check_versions": False, "max_seconds": secondi, "as_of": _giorno(as_of)}})
     c = e.dati.get("clean_context") if e.ok else None; c = c if isinstance(c, dict) else {}; T = {x["passage"]: str(x.get("reason") or "") for x in c.get("removed") or [] if isinstance(x, dict) and type(x.get("passage")) is int}; K = c.get("kept")
     if not isinstance(K, list) or not all(type(i) is int for i in K) or sorted([*K, *T]) != list(range(len(L))): r["errore"] = "clean_context_not_available" if e.ok or e.codice == "unknown_option" else e.codice or "eos_malformed"; return r
     return {"tieni": [L[i][0] for i in K], "tolti": [{"riga": L[i][0], "motivo": T[i], "titolo": L[i][1].get("title", ""), "testo": L[i][1]["text"]} for i in sorted(T)], "pulito": c.get("topic_check") in ("read", "read_in_part", "restored"), "errore": "" if c.get("topic_check") != "not_read" else "topic_not_read"}
