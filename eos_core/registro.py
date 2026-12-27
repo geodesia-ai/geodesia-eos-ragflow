@@ -57,8 +57,11 @@ class Lavoro:
         self.eos, self.app, self.rf, self.prima, self.vivo = eos, app, rf, set(), False
         self.stato: dict = {"fase": "in_attesa", "documenti": 0, "pronti": 0, "ora": "", "errore": "", "pronti_id": set(), "finito": 0.0}
 
+    intero = True
+
     def _manda(self, d: dict) -> None:
         r = self.eos.chiama("PUT", "/v2/knowledge/documents", {"application": self.app, "documents": [d]}, timeout=120)
+        if r.codice == "unknown_field" and "complete" in d: self.intero = False; return self._manda({k: x for k, x in d.items() if k != "complete"})      # EOS che non sa tenere il testo vecchio fino all'ultimo pezzo
         if not r.ok: raise RuntimeError(r.codice)
 
     def giro(self) -> None:
@@ -74,7 +77,7 @@ class Lavoro:
                 fare.sort(key=lambda d: d["id"] not in self.prima); d = fare.pop(0); s.update(fase="costruisce", ora=d["title"]); P = self.rf.brani(d)       # prima i documenti della domanda in corso
                 base = {"id": d["id"], "title": d["title"], "text": "\n".join(P)[:PAGINE]}
                 for k in range(0, max(1, len(P)), LOTTO):
-                    fine = k + LOTTO >= len(P); s["ora"] = f"{d['title']} ({min(k + LOTTO, len(P))}/{len(P)})"; self._manda({**base, "passages": P[k:k + LOTTO], "append": k > 0, **({"revision": d["revision"]} if fine else {})})
+                    fine = k + LOTTO >= len(P); s["ora"] = f"{d['title']} ({min(k + LOTTO, len(P))}/{len(P)})"; self._manda({**base, "passages": P[k:k + LOTTO], "append": k > 0, **({"revision": d["revision"]} if fine else {"complete": False} if self.intero else {})})
                 s["pronti_id"].add(d["id"]); s["pronti"] += 1
             vivi = {d["id"] for d in D}
             for n in noti.values():                                                  # tolti da RAGFlow: non si cancellano, ma non contano più

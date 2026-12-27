@@ -22,3 +22,6 @@ Without the code of the EOS service most tests are skipped. With it, and with it
     EOS_SOURCE=/path/to/eos/service python -m pytest tests -q
 
 `tests/prova_ragflow*.py` and `tests/schermate.mjs` need a running RAGFlow of your own. They use the environment variables `RF` (address), `SEGRETI` (file with `TEST_PASSWORD` and `PLUGIN_KEY`), `STATO` (file where they keep their state) and `EOS_ENV` (the `eos.env` of the plugin).
+
+## 27 December 2026: new fields of EOS
+Parts of the question without an answer, suggestion, exception, required check that did not run, sentence not sent online, old text kept until the last piece of a document is in: all tested without network, with the shared cases. The shared Python client was also run on a real EOS that has these fields. NOT tested again inside the real host product after this change.

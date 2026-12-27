@@ -43,6 +43,17 @@ Each answer starts with **With EOS** and its buttons, followed by the answer, *W
 
 With EOS on, every accepted sentence is read once more together with the question. A sentence that the document does say, but about another product, patient, rule or condition, is shown as not verified, and the report says what it holds for when EOS can tell. This reading needs EOS 1.8 or newer. It can also stop a few true sentences: in our own small test, labelled by an AI, EOS accepted 83 true sentences out of 89 without it and 78 with it, while the sentences about another case that got through went from 15 to 5 out of 34.
 
+## What EOS says beside the outcome
+
+With a recent EOS the report also says:
+- **The answer does not cover the whole question:** you asked two things and the answer has only one. It is not delivered as verified, and the part without an answer is named.
+- **⚠️ The source adds…:** the sentence is right, but the source has an exception that the answer does not mention.
+- **💡 The document gives…:** the value that the document has instead of the wrong one. It is a suggestion to check, not a verification.
+- **A check that your rules require could not run:** the answer is not delivered as verified.
+- **🔒 Not sent online:** the online check found private data (an e-mail address, a phone number, a key, a term on your list) and kept the sentence inside.
+
+An older EOS does not say these things, and everything else works as before.
+
 ## The clean context
 
 Before the model reads them, EOS takes out of the passages found those that are **repeated** or carry **hidden instructions**, and says which and why in the answer. The other citation numbers do not change.
