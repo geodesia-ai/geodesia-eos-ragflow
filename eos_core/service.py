@@ -113,6 +113,7 @@ def deliver(v: dict) -> str:
     """The text to give to the user. The whole answer goes through only if EOS accepts it without reservations."""
     F = SENTENCES
     if v["clean"]: return v["answer"]
+    if v["limited"]: return "⚠️ " + view.T["old_version"] + "\n\n" + v["answer"]
     if v["action"] == view.NOT_VERIFIED: return "⚠️ " + F["nv"] + "\n\n" + v["answer"]
     stays = "\n\n" + F["stays"] + "".join("\n- " + x for x in v["unanswered"]) if v["unanswered"] else ""
     if v["action"] == "ACCEPT" and v["not_deliverable"] and set(v["not_deliverable"]) <= {"question_part_unanswered", "exception_left_out"}:      # every sentence holds, but something is missing

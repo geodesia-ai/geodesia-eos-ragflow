@@ -45,7 +45,7 @@ The Knowledge page, built from your datasets.
 
 ## Install
 
-You need: a running EOS service and its key, an OpenAI-compatible language model, RAGFlow started with its official docker compose, and a RAGFlow API key (avatar > API).
+You need: a running EOS service, version 1.14 or later, and its key, an OpenAI-compatible language model, RAGFlow started with its official docker compose, and a RAGFlow API key (avatar > API).
 
 In the folder `ragflow/docker`:
 
@@ -91,19 +91,19 @@ With a recent EOS the report also says:
 - **A check that your rules require could not run:** the answer is not delivered as verified.
 - **🔒 Not sent online:** the online check found private data (an e-mail address, a phone number, a key, a term on your list) and kept the sentence inside.
 
-An older EOS does not say these things, and everything else works as before.
+An answer is delivered as verified only when EOS says that it can be. EOS says so from version 1.14: with an older one every answer carries a notice, so update EOS first.
 
 ## The clean context
 
 Before the model reads them, EOS takes out of the passages found those that are **repeated** or carry **hidden instructions**, and says which and why in the answer. The other citation numbers do not change.
 
-- EOS decides, not the plugin. It needs EOS 1.12 or later: with an earlier one, or if EOS does not reply, nothing is taken out and `context_cleaned` is false.
+- EOS decides, not the plugin. If EOS does not reply, nothing is taken out and `context_cleaned` is false.
 - Passages that are off topic stay. Taking them out did not make the answers better in our test: out of 400 questions 19 answers got better and 24 got worse, read blind by an AI.
 - A passage on the same subject but about another case (for example the dose for children when the question is about adults) counts as on topic. The check of the answer looks at that.
 
 ## Online check
 
-**Online check** is a second look on the web, after the check on your documents. It needs EOS 1.10 with the online check switched on by its administrator.
+**Online check** is a second look on the web, after the check on your documents. The administrator of EOS switches it on.
 
 - **References:** each entry of a bibliography is looked up in OpenAlex and Crossref: whether it exists, whether authors and year match, whether the article was retracted.
 - **Sentences:** each one is searched on the web, and the same model that reads your documents reads the pages found.
@@ -160,7 +160,7 @@ In a passage of plain text a table loses its rows and columns. With the original
 
 The plugin does it by itself: for each document of your knowledge bases it downloads the file from your RAGFlow and sends it to EOS together with the pieces. After the update, documents already in the graph are sent once more.
 
-- It needs EOS 1.14 or later. With an older EOS, or a file it cannot use, the text is loaded alone, as before.
+- With a file that EOS cannot use, the text is loaded alone.
 - **PDF, HTML and Markdown**, up to 11 MB and 2,000 passages for each document. Word and Excel files are not read: export them to PDF.
 - What EOS cannot read with certainty is marked as not readable and never used to confirm a sentence.
 - For scanned pages use 200 dpi or more. Below 140 dpi EOS says that the scan is coarse.
@@ -176,7 +176,6 @@ The plugin does it by itself: for each document of your knowledge bases it downl
 - A button choice is used by the next request of the same conversation within 2 minutes. Two conversations with identical
   questions cannot be told apart in that time.
 - If EOS does not answer, the result is *not verified*, never *verified*.
-- The Knowledge page needs EOS 1.7 or newer.
 
 ## Tests
 

@@ -16,7 +16,8 @@ def test_exception_note_and_suggestion():
 def test_exception_note_left_out(): v = make([{**OK, "exception": {"message": "The source adds: not for children."}}], why=["exception_left_out"]); t = service.deliver(v); assert not v["clean"] and "leaves out an exception" in t and "It lasts 10 to 14 days." in t and "not for children" in t
 def test_new_reasons():
     for c, k in (("condition_count_not_confirmed", "conditions"), ("absence_not_proven", "text_check"), ("unit_not_in_source", "text_check"), ("value_of_another_cell", "table_check"), ("another_version_differs", "version_check")): assert make([{**OK, "status": "unverified", "cause": c, k: {"message": "why"}}], "REVIEW", ["x"])["sentences"][0]["other_source"] == "why"
-def test_eos_of_before(): v = view.build(Outcome(True, 200, {"recommendation": {"action": "ACCEPT", "flagged": False, "status": "OK"}, "sentences": [OK]}), "q", D, "It lasts 10 to 14 days."); assert v["clean"] and v["unanswered"] == []
+def test_eos_of_before():                                                             # it does not say «deliverable»: never taken for a yes
+    v = view.build(Outcome(True, 200, {"recommendation": {"action": "ACCEPT", "flagged": False, "status": "OK"}, "sentences": [OK]}), "q", D, "It lasts 10 to 14 days."); assert not v["clean"] and v["limited"] and service.deliver(v).startswith("⚠️ This version of EOS") and v["unanswered"] == []
 
 
 def _r(r, sentences=(OK,)):
@@ -25,7 +26,7 @@ def test_only_exact_values_deliver():
     assert _r({"deliverable": True, "not_deliverable": []})["clean"] and _r({"deliverable": True})["clean"]
     for r in ({"deliverable": None}, {"deliverable": "true"}, {"deliverable": 1}, {"deliverable": False}, {"deliverable": True, "not_deliverable": ["x"]}, {"deliverable": True, "not_deliverable": None}, {"not_deliverable": []}): assert not _r(r)["clean"], r
 def test_old_eos_is_limited():
-    v = _r({}); assert v["clean"] and v["limited"] and "Update EOS" in view.report(v)
+    v = _r({}); assert not v["clean"] and v["limited"] and "update EOS" in view.report(v)
     assert not _r({}, [OK, {**OK, "status": "unverified"}])["clean"] and not _r({}, [])["clean"] and not _r({"deliverable": True})["limited"]
 def test_new_reasons():
     v = _r({"deliverable": False, "not_deliverable": ["question_not_fully_checked", "table_check_unavailable"]}); t = view.report(v); assert not v["clean"] and "more things than EOS could check" in t and "tables of your documents could not be read" in t
