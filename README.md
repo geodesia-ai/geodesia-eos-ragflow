@@ -132,7 +132,6 @@ lets RAGFlow users reach other private hosts: turn it on only if you trust them.
 | `RAGFLOW_KEY`, `RAGFLOW_URL` | `http://ragflow-cpu:9380/api/v1` | builds the graph from your datasets |
 | `PAGES_URL` | `http://127.0.0.1:8780` | address your browser uses for pages and buttons |
 | `EOS_APPLICATION` | `ragflow` | name of the graph and memory in EOS |
-| `EOS_LANGUAGE` | `en` | `en` or `it` |
 | `PANEL_DAYS` | `30` | how long panels are kept |
 | `EOS_CHAT_SWITCH` | `true` | the buttons and the written commands |
 | `ONLINE_CHECK` | `choose` | Online check: `choose`, `always`, `never` |

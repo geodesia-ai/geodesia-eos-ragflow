@@ -20,5 +20,5 @@ The Dify plugin is the reference: same functions, words, marks and outcomes, as 
 | Evaluate as of a date | tool only | `verify_answer`; in the chat it is always today, because RAGFlow has no field for it |
 | Report under the answer | yes | Same words and marks |
 | Pages: Answer panel, Knowledge, Chat, Lab, Memory, Dashboard | yes | Same pages, served by the container |
-| Languages | English, Italian | `EOS_LANGUAGE`; one for the whole installation |
+| Language | English | The same everywhere |
 | Installed from the plugin menu | no | RAGFlow 1.1.0 has no plugin system: this is one extra container |

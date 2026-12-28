@@ -1,5 +1,5 @@
-"""Client HTTP di EOS. Non solleva mai per colpa della rete o del servizio: torna un Esito. Regola unica: se qualcosa va storto l'esito è
-«non verificato», mai «verificato». La chiave non compare mai in errori, repr o registri."""
+"""HTTP client of EOS. It never raises because of the network or the service: it returns an Outcome. One rule: if anything goes wrong the outcome is
+"not verified", never "verified". The key never appears in errors, repr or logs."""
 from __future__ import annotations
 import json, time, uuid
 from dataclasses import dataclass, field
@@ -7,100 +7,100 @@ from typing import Any, Optional
 from urllib.parse import quote, urlencode, urlsplit
 import httpx
 
-MAX_RISPOSTA = 16 * 1024 * 1024
-RIPROVABILI = {429, 503}
+MAX_ANSWER = 16 * 1024 * 1024
+RETRYABLE = {429, 503}
 
 
 @dataclass
-class Esito:
+class Outcome:
     ok: bool
-    stato: int = 0                  # codice HTTP; 0 = nessuna risposta
-    dati: Any = None
-    codice: str = ""                # codice d'errore di EOS, o: eos_unreachable, eos_timeout, eos_malformed
-    messaggio: str = ""
+    state: int = 0                  # codice HTTP; 0 = nessuna risposta
+    payload: Any = None
+    code: str = ""                # error code of EOS, or: eos_unreachable, eos_timeout, eos_malformed
+    message: str = ""
     ms: int = 0
     param: str = ""
 
 
-class ErroreIndirizzo(ValueError):
+class AddressError(ValueError):
     pass
 
 
-def controlla_indirizzo(url: str) -> str:
-    u = (url or "").strip().rstrip("/"); u = u if not u or "://" in u else "http://" + u; p = urlsplit(u)              # «192.168.1.20:8791» basta
-    if p.scheme not in ("http", "https") or not p.hostname: raise ErroreIndirizzo("the address must start with http:// or https://")
-    if p.username or p.password or p.query or p.fragment: raise ErroreIndirizzo("the address must not contain credentials, ? or #")
+def check_address(url: str) -> str:
+    u = (url or "").strip().rstrip("/"); u = u if not u or "://" in u else "http://" + u; p = urlsplit(u)              # "192.168.1.20:8791" is enough
+    if p.scheme not in ("http", "https") or not p.hostname: raise AddressError("the address must start with http:// or https://")
+    if p.username or p.password or p.query or p.fragment: raise AddressError("the address must not contain credentials, ? or #")
     return u
 
 
 class EosClient:
-    def __init__(self, url: str, chiave: str, timeout: float = 180.0, tentativi: int = 3, transport: Optional[httpx.BaseTransport] = None):
-        self.url, self._chiave, self.timeout, self.tentativi, self._t = controlla_indirizzo(url), (chiave or "").strip(), timeout, max(1, tentativi), transport
+    def __init__(self, url: str, key: str, timeout: float = 180.0, attempts: int = 3, transport: Optional[httpx.BaseTransport] = None):
+        self.url, self._key, self.timeout, self.attempts, self._t = check_address(url), (key or "").strip(), timeout, max(1, attempts), transport
 
     def __repr__(self): return f"EosClient({self.url!r})"
 
-    def _pulisci(self, s: Any) -> str:
+    def _clean_up(self, s: Any) -> str:
         s = str(s)[:300]
-        return s.replace(self._chiave, "***") if self._chiave else s
+        return s.replace(self._key, "***") if self._key else s
 
-    def chiama(self, metodo: str, via: str, corpo: Any = None, parametri: Optional[dict] = None, timeout: Optional[float] = None) -> Esito:
-        t0 = time.monotonic(); limite = timeout or self.timeout; ultimo = Esito(False, codice="eos_unreachable", messaggio="EOS is not responding")
-        q = "?" + urlencode({k: v for k, v in (parametri or {}).items() if v not in (None, "")}) if parametri else ""
+    def call(self, method: str, via: str, body: Any = None, params: Optional[dict] = None, timeout: Optional[float] = None) -> Outcome:
+        t0 = time.monotonic(); limit = timeout or self.timeout; last = Outcome(False, code="eos_unreachable", message="EOS is not responding")
+        q = "?" + urlencode({k: v for k, v in (params or {}).items() if v not in (None, "")}) if params else ""
         h = {"Accept": "application/json", "X-Request-Id": "ragflow-" + uuid.uuid4().hex}
-        if self._chiave: h["Authorization"] = "Bearer " + self._chiave
-        for n in range(self.tentativi):
-            resta = limite - (time.monotonic() - t0)
-            if resta <= 0.05: break
-            ultimo = self._una(metodo, self.url + via + q, corpo, h, resta); ultimo.ms = int((time.monotonic() - t0) * 1000)
-            if ultimo.ok or ultimo.stato not in RIPROVABILI: return ultimo
-            pausa = min(2.0 * (n + 1), max(0.0, limite - (time.monotonic() - t0)))
-            if n + 1 < self.tentativi: time.sleep(pausa)
-        return ultimo
+        if self._key: h["Authorization"] = "Bearer " + self._key
+        for n in range(self.attempts):
+            stays = limit - (time.monotonic() - t0)
+            if stays <= 0.05: break
+            last = self._a_(method, self.url + via + q, body, h, stays); last.ms = int((time.monotonic() - t0) * 1000)
+            if last.ok or last.state not in RETRYABLE: return last
+            pause = min(2.0 * (n + 1), max(0.0, limit - (time.monotonic() - t0)))
+            if n + 1 < self.attempts: time.sleep(pause)
+        return last
 
-    def _una(self, metodo, url, corpo, h, resta) -> Esito:
-        fine = time.monotonic() + resta
+    def _a_(self, method, url, body, h, stays) -> Outcome:
+        end = time.monotonic() + stays
         try:
-            with httpx.Client(timeout=httpx.Timeout(resta, connect=min(8.0, resta)), follow_redirects=False, trust_env=False, transport=self._t) as c:
-                with c.stream(metodo, url, headers=h, **({} if corpo is None else {"json": corpo})) as r:
-                    parti, n = [], 0
+            with httpx.Client(timeout=httpx.Timeout(stays, connect=min(8.0, stays)), follow_redirects=False, trust_env=False, transport=self._t) as c:
+                with c.stream(method, url, headers=h, **({} if body is None else {"json": body})) as r:
+                    parts, n = [], 0
                     for b in r.iter_bytes():
-                        n += len(b); parti.append(b)
-                        if n > MAX_RISPOSTA: return Esito(False, r.status_code, codice="eos_malformed", messaggio="EOS reply too large")
-                        if time.monotonic() > fine: return Esito(False, 0, codice="eos_timeout", messaggio="EOS did not finish in time")   # anche se manda un byte ogni tanto
-                    stato = r.status_code
-        except httpx.TimeoutException: return Esito(False, 0, codice="eos_timeout", messaggio="EOS did not reply in time")
-        except (httpx.HTTPError, httpx.InvalidURL, OSError) as e: return Esito(False, 0, codice="eos_unreachable", messaggio=self._pulisci(f"EOS unreachable ({type(e).__name__})"))
-        try: d = json.loads(b"".join(parti))
+                        n += len(b); parts.append(b)
+                        if n > MAX_ANSWER: return Outcome(False, r.status_code, code="eos_malformed", message="EOS reply too large")
+                        if time.monotonic() > end: return Outcome(False, 0, code="eos_timeout", message="EOS did not finish in time")   # even if it sends one byte now and then
+                    state = r.status_code
+        except httpx.TimeoutException: return Outcome(False, 0, code="eos_timeout", message="EOS did not reply in time")
+        except (httpx.HTTPError, httpx.InvalidURL, OSError) as e: return Outcome(False, 0, code="eos_unreachable", message=self._clean_up(f"EOS unreachable ({type(e).__name__})"))
+        try: d = json.loads(b"".join(parts))
         except (ValueError, RecursionError): d = None
-        if stato != 200:
+        if state != 200:
             er = d.get("error") if isinstance(d, dict) else None; er = er if isinstance(er, dict) else {}
-            return Esito(False, stato, codice=self._pulisci(er.get("code") or f"http_{stato}"), messaggio=self._pulisci(er.get("message") or f"EOS replied with code {stato}"), param=self._pulisci(er.get("param") or ""))
-        if not isinstance(d, dict): return Esito(False, stato, codice="eos_malformed", messaggio="EOS replied with unreadable content")
-        return Esito(True, stato, d)
+            return Outcome(False, state, code=self._clean_up(er.get("code") or f"http_{state}"), message=self._clean_up(er.get("message") or f"EOS replied with code {state}"), param=self._clean_up(er.get("param") or ""))
+        if not isinstance(d, dict): return Outcome(False, state, code="eos_malformed", message="EOS replied with unreadable content")
+        return Outcome(True, state, d)
 
-    # --- rotte (nomi del contratto eos_v2.openapi.yaml)
-    def valuta(self, corpo: dict) -> Esito:
-        e = self.chiama("POST", "/v2/evaluate", corpo)
+    # --- routes (names of the contract eos_v2.openapi.yaml)
+    def evaluate(self, body: dict) -> Outcome:
+        e = self.call("POST", "/v2/evaluate", body)
         if e.ok:
-            r = e.dati.get("recommendation")
-            if e.dati.get("object") != "eos.evaluation" or not isinstance(r, dict) or not isinstance(r.get("action"), str) or not isinstance(e.dati.get("evaluation_id"), str):
-                return Esito(False, e.stato, codice="eos_malformed", messaggio="the EOS evaluation does not have the expected shape", ms=e.ms)
+            r = e.payload.get("recommendation")
+            if e.payload.get("object") != "eos.evaluation" or not isinstance(r, dict) or not isinstance(r.get("action"), str) or not isinstance(e.payload.get("evaluation_id"), str):
+                return Outcome(False, e.state, code="eos_malformed", message="the EOS evaluation does not have the expected shape", ms=e.ms)
         return e
 
-    def prima(self, corpo: dict) -> Esito:
-        e = self.chiama("POST", "/v2/before-answer", corpo)
-        if e.ok and (e.dati.get("object") != "before_answer_report" or not isinstance(e.dati.get("decision"), dict) or not isinstance(e.dati.get("properties"), dict)):
-            return Esito(False, e.stato, codice="eos_malformed", messaggio="the context check does not have the expected shape", ms=e.ms)
+    def before(self, body: dict) -> Outcome:
+        e = self.call("POST", "/v2/before-answer", body)
+        if e.ok and (e.payload.get("object") != "before_answer_report" or not isinstance(e.payload.get("decision"), dict) or not isinstance(e.payload.get("properties"), dict)):
+            return Outcome(False, e.state, code="eos_malformed", message="the context check does not have the expected shape", ms=e.ms)
         return e
 
-    def correggi(self, corpo: dict) -> Esito: return self.chiama("POST", "/v1/correggi-prompt", corpo)
-    def pronto(self) -> Esito: return self.chiama("GET", "/ready", timeout=10)
-    def capacita(self) -> Esito: return self.chiama("GET", "/v2/capabilities", timeout=20)
-    def conoscenza(self, cosa: str, applicazione: str, **p) -> Esito:
-        if cosa not in ("conflicts", "proposals", "commits", "debt", "recalls"): raise ValueError(cosa)
-        return self.chiama("GET", f"/v2/knowledge/{cosa}", parametri={"application": applicazione, **p}, timeout=30)
-    def sapere(self, applicazione: str, **p) -> Esito: return self.chiama("GET", "/sapere", None, {"application": applicazione, **p}, 60)
-    def rivedi(self, proposta: str, corpo: dict) -> Esito: return self.chiama("POST", f"/v2/knowledge/proposals/{quote(proposta, safe='')}/review", corpo, timeout=30)
-    def valutazione(self, i: str) -> Esito: return self.chiama("GET", f"/v2/evaluations/{quote(i, safe='')}", timeout=30)
-    def garanzia(self, i: str) -> Esito: return self.chiama("GET", f"/v2/assurance/{quote(i, safe='')}", timeout=30)
-    def verifica_ricevuta(self, r: dict) -> Esito: return self.chiama("POST", "/v2/assurance/verify", r, timeout=30)
+    def correct(self, body: dict) -> Outcome: return self.call("POST", "/v1/correct-prompt", body)
+    def ready(self) -> Outcome: return self.call("GET", "/ready", timeout=10)
+    def capabilities(self) -> Outcome: return self.call("GET", "/v2/capabilities", timeout=20)
+    def knowledge_section(self, what: str, application: str, **p) -> Outcome:
+        if what not in ("conflicts", "proposals", "commits", "debt", "recalls"): raise ValueError(what)
+        return self.call("GET", f"/v2/knowledge/{what}", params={"application": application, **p}, timeout=30)
+    def knowledge(self, application: str, **p) -> Outcome: return self.call("GET", "/v2/knowledge/browse", None, {"application": application, **p}, 60)
+    def review(self, proposal: str, body: dict) -> Outcome: return self.call("POST", f"/v2/knowledge/proposals/{quote(proposal, safe='')}/review", body, timeout=30)
+    def evaluation_id(self, i: str) -> Outcome: return self.call("GET", f"/v2/evaluations/{quote(i, safe='')}", timeout=30)
+    def warranty(self, i: str) -> Outcome: return self.call("GET", f"/v2/assurance/{quote(i, safe='')}", timeout=30)
+    def verify_receipt(self, r: dict) -> Outcome: return self.call("POST", "/v2/assurance/verify", r, timeout=30)

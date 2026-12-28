@@ -3,4 +3,4 @@ __pycache__/
 .pytest_cache/
 eos.env
 .env
-ragflow_prova.*
+ragflow_test.*
