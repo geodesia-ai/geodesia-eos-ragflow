@@ -17,3 +17,15 @@ def test_eccezione_taciuta(): v = fai([{**OK, "exception": {"message": "The sour
 def test_motivi_nuovi():
     for c, k in (("condition_count_not_confirmed", "conditions"), ("absence_not_proven", "text_check"), ("unit_not_in_source", "text_check"), ("value_of_another_cell", "table_check"), ("another_version_differs", "version_check")): assert fai([{**OK, "status": "unverified", "cause": c, k: {"message": "why"}}], "REVIEW", ["x"])["frasi"][0]["altra_fonte"] == "why"
 def test_eos_di_prima(): v = vista.costruisci(Esito(True, 200, {"recommendation": {"action": "ACCEPT", "flagged": False, "status": "OK"}, "sentences": [OK]}), "q", D, "It lasts 10 to 14 days."); assert v["pulita"] and v["non_risposte"] == []
+
+
+def _r(r, frasi=(OK,)):
+    return vista.costruisci(Esito(True, 200, {"recommendation": {"action": "ACCEPT", "flagged": False, "status": "OK", **r}, "sentences": list(frasi)}), "q", D, "It lasts 10 to 14 days.")
+def test_solo_i_valori_esatti_consegnano():
+    assert _r({"deliverable": True, "not_deliverable": []})["pulita"] and _r({"deliverable": True})["pulita"]
+    for r in ({"deliverable": None}, {"deliverable": "true"}, {"deliverable": 1}, {"deliverable": False}, {"deliverable": True, "not_deliverable": ["x"]}, {"deliverable": True, "not_deliverable": None}, {"not_deliverable": []}): assert not _r(r)["pulita"], r
+def test_eos_vecchio_limitato():
+    v = _r({}); assert v["pulita"] and v["limitata"] and "Update EOS" in vista.riepilogo(v)
+    assert not _r({}, [OK, {**OK, "status": "unverified"}])["pulita"] and not _r({}, [])["pulita"] and not _r({"deliverable": True})["limitata"]
+def test_motivi_nuovi():
+    v = _r({"deliverable": False, "not_deliverable": ["question_not_fully_checked", "table_check_unavailable"]}); t = vista.riepilogo(v); assert not v["pulita"] and "more things than EOS could check" in t and "tables of your documents could not be read" in t
