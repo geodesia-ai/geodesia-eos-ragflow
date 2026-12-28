@@ -106,9 +106,9 @@ def esito_contesto(val: Esito, avvisi: List[str], prima: Esito) -> dict:
             "da_sistemare": (prima.dati.get("summary") or {}).get("to_fix", []) if prima.ok else [], "decisione_prima": prima.dati["decision"].get("v2_action", "") if prima.ok else "", "avvisi": avvisi}
 
 
-FRASI = {"it": {"no": "Con le fonti disponibili non posso dare una risposta verificata.", "solo": "Questa risposta copre solo una parte della domanda.", "resta": "Senza risposta:", "parte": "Riporto solo ciò che le fonti sostengono:", "nv": "Questa risposta non è stata verificata: EOS non ha dato un giudizio.",
+FRASI = {"it": {"no": "Con le fonti disponibili non posso dare una risposta verificata.", "solo": "Questa risposta copre solo una parte della domanda.", "eccez": "Questa risposta tace un'eccezione.", "tace": "Non detto:", "resta": "Senza risposta:", "parte": "Riporto solo ciò che le fonti sostengono:", "nv": "Questa risposta non è stata verificata: EOS non ha dato un giudizio.",
                 "corr": "Queste frasi della risposta precedente non reggono. Riscrivi la risposta usando solo le fonti e correggile:", "fonte": "la fonte dice", "grafo": "Altri brani degli stessi documenti: sono fonti, usali se rispondono alla domanda."},
-         "en": {"no": "I cannot give a verified answer with the available sources.", "solo": "This answers only a part of the question.", "resta": "Not answered:", "parte": "I report only what the sources support:", "nv": "This answer was not verified: EOS gave no judgement.",
+         "en": {"no": "I cannot give a verified answer with the available sources.", "solo": "This answers only a part of the question.", "eccez": "This answer leaves out an exception.", "tace": "Left out:", "resta": "Not answered:", "parte": "I report only what the sources support:", "nv": "This answer was not verified: EOS gave no judgement.",
                 "corr": "These sentences of the previous answer do not hold. Rewrite the answer using only the sources and correct them:", "fonte": "the source says", "grafo": "More passages of the same documents: they are sources, use them if they answer the question."}}
 
 
@@ -118,8 +118,9 @@ def consegna(v: dict, lingua: str) -> str:
     if v["pulita"]: return v["risposta"]
     if v["azione"] == vista.NON_VERIFICATO: return "⚠️ " + F["nv"] + "\n\n" + v["risposta"]
     resta = "\n\n" + F["resta"] + "".join("\n- " + x for x in v["non_risposte"]) if v["non_risposte"] else ""
-    if v["azione"] == "ACCEPT" and v["non_risposte"] and v["non_consegnabile"] == ["question_part_unanswered"]:                                  # ogni frase regge, ma la domanda chiedeva altro
-        return "⚠️ " + F["solo"] + "\n\n" + v["risposta"] + resta
+    if v["azione"] == "ACCEPT" and v["non_consegnabile"] and set(v["non_consegnabile"]) <= {"question_part_unanswered", "exception_left_out"}:      # ogni frase regge, ma manca qualcosa
+        tace = [f["eccezione"] for f in v["frasi"] if f["eccezione"]]
+        return "⚠️ " + F["solo" if v["non_risposte"] else "eccez"] + "\n\n" + v["risposta"] + ("\n\n" + F["tace"] + "".join("\n- " + x for x in tace) if tace else "") + resta
     return F["parte"] + "\n\n" + v["risposta_sicura"] + resta if v["risposta_sicura"].strip() else F["no"] + ("\n\n" + "\n".join("- " + x for x in v["mancanti"][:5]) if v["mancanti"] else "")
 
 

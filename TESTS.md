@@ -28,3 +28,7 @@ Parts of the question without an answer, suggestion, exception, required check t
 
 ## 28 December 2026: the original file
 The file goes with the passages (PDF, HTML, Markdown); an older EOS, a file too large, of another kind or that cannot be downloaded leaves the text alone and never stops the loading: tested without network.
+
+## 28 December 2026: two versions of a document, an exception left out
+
+A sentence that is true only in the older version of a document is shown as not confirmed, with the reason. An answer that leaves out an exception of the source is shown with a warning and with what it leaves out. Tested without network, with the shared cases.
