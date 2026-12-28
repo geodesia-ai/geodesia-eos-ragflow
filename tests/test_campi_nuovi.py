@@ -14,5 +14,5 @@ def test_eccezione_e_suggerimento():
     v = fai([{**OK, "exception": {"message": "The source adds: not for children."}}]); assert v["pulita"] and "not for children" in vista.riepilogo(v)
     v = fai([{**OK, "status": "blocked", "cause": "contradicts_context", "suggestion": {"message": "The document gives 14 days."}}], "REGENERATE", ["action_regenerate"]); assert "gives 14 days" in vista.riepilogo(v) and "gives 14 days" in servizio.correzioni(v, "en")
 def test_motivi_nuovi():
-    for c, k in (("condition_count_not_confirmed", "conditions"), ("absence_not_proven", "text_check"), ("unit_not_in_source", "text_check")): assert fai([{**OK, "status": "unverified", "cause": c, k: {"message": "why"}}], "REVIEW", ["x"])["frasi"][0]["altra_fonte"] == "why"
+    for c, k in (("condition_count_not_confirmed", "conditions"), ("absence_not_proven", "text_check"), ("unit_not_in_source", "text_check"), ("value_of_another_cell", "table_check")): assert fai([{**OK, "status": "unverified", "cause": c, k: {"message": "why"}}], "REVIEW", ["x"])["frasi"][0]["altra_fonte"] == "why"
 def test_eos_di_prima(): v = vista.costruisci(Esito(True, 200, {"recommendation": {"action": "ACCEPT", "flagged": False, "status": "OK"}, "sentences": [OK]}), "q", D, "It lasts 10 to 14 days."); assert v["pulita"] and v["non_risposte"] == []
