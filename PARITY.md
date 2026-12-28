@@ -12,6 +12,7 @@ The Dify plugin is the reference: same functions, words, marks and outcomes, as 
 | Memory and receipts | yes | Tool `memory_and_receipts`, and the Memory page |
 | EOS status | yes | Tool `eos_status` |
 | Knowledge graph built from the documents | yes | Read with the RAGFlow API key |
+| Tables and scans read from the original file | yes | The plugin downloads the file from RAGFlow and sends it with the pieces |
 | EOS on / off, in the chat | yes | An image with a link that opens a small confirmation page; then *Regenerate*. RAGFlow gives no way to send a message from a link |
 | Think deeper, in the chat | yes | As above |
 | Online check, in the chat | yes | As above |

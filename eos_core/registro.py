@@ -2,13 +2,33 @@
 Un solo lavoratore in sottofondo per configurazione: parte alla prima domanda o aprendo le pagine, poi riguarda ogni minuto. Nuovi, cambiati e tolti si aggiornano da soli.
 Non solleva mai: un problema diventa uno stato e un avviso."""
 from __future__ import annotations
-import threading, time
+import base64, threading, time
 from typing import Iterable, List, Optional
 import httpx
 from .client import EosClient, controlla_indirizzo
 
 OGNI, LOTTO, PAGINE, SEGNO = 60.0, 50, 20000, "ragflow:"
 _serratura = threading.Lock(); _lavori: dict = {}
+
+ORIGINALI, PESO, INSIEME = {"pdf": "pdf", "html": "html", "htm": "html", "md": "markdown", "markdown": "markdown"}, 11_000_000, 2000      # il file più grande che si manda; i brani nella chiamata che porta il file
+
+
+def originale(nome: str, dati: bytes) -> Optional[dict]:
+    """Il file come lo vuole EOS (titoli, pagine e tabelle si leggono da lì), None se non è di un tipo che EOS legge."""
+    tipo = "pdf" if dati[:5] == b"%PDF-" else ORIGINALI.get(nome.rsplit(".", 1)[-1].lower())
+    if not tipo or (tipo == "pdf") != (dati[:5] == b"%PDF-") or not dati.strip() or len(dati) > PESO: return None
+    return {"kind": tipo, "content": base64.b64encode(dati).decode() if tipo == "pdf" else dati.decode("utf-8", "replace")}
+
+
+def scarica(c: httpx.Client, via: str, **k) -> bytes:
+    """Un file, senza mai tenerne in memoria più di quanto EOS accetta."""
+    with c.stream("GET", via, timeout=60, **k) as r:
+        r.raise_for_status(); parti, n = [], 0
+        for b in r.iter_bytes():
+            n += len(b); parti.append(b)
+            if n > PESO: raise ValueError("file_too_large")
+    return b"".join(parti)
+
 
 
 class RagflowDocumenti:
@@ -41,15 +61,21 @@ class RagflowDocumenti:
                 i = str(m.get("source_id") or m.get("id_fonte") or nome)[:256]
                 noti.setdefault(nome, {"basi": set(), "id": i, "meta": {k: str(m[k]) for k in ("valid_from", "valid_to", "version") if k in m}})["basi"].add(b["id"])
                 if x.get("ingestion_status") != "COMPLETED" or str(x.get("status", "1")) == "0": continue
-                d = out.setdefault(i, {"id": i, "title": str(m.get("title") or nome)[:512], "parti": []})
+                d = out.setdefault(i, {"id": i, "title": str(m.get("title") or nome)[:512], "parti": [], "file": nome})
                 d["parti"].append((b["id"], x["id"], f"{x.get('chunk_count')}:{x.get('token_count')}:{x.get('update_time')}"))
         self.noti = noti
-        for d in out.values(): d["revision"] = (SEGNO + ",".join(sorted(p[2] for p in d["parti"])))[:200]
+        for d in out.values(): d["revision"] = (SEGNO + "2:" + ",".join(sorted(p[2] for p in d["parti"])))[:200]
         return list(out.values())
 
     def brani(self, d: dict) -> List[str]:
         return [y["content"][:50000] for b, x, _ in d["parti"] for y in self._pagine(f"datasets/{b}/documents/{x}/chunks", "chunks")
                 if y.get("available", True) not in (False, 0) and str(y.get("content") or "").strip()]
+
+    def originale(self, d: dict) -> Optional[dict]:
+        """Il file caricato in RAGFlow. None = non c'è o non si legge, e bastano i brani."""
+        if len(d["parti"]) != 1 or d.get("file", "").rsplit(".", 1)[-1].lower() not in ORIGINALI: return None
+        try: b, x, _ = d["parti"][0]; return originale(d["file"], scarica(self.c, f"datasets/{b}/documents/{x}"))
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError): return None
 
 
 class Lavoro:
@@ -57,10 +83,15 @@ class Lavoro:
         self.eos, self.app, self.rf, self.prima, self.vivo = eos, app, rf, set(), False
         self.stato: dict = {"fase": "in_attesa", "documenti": 0, "pronti": 0, "ora": "", "errore": "", "pronti_id": set(), "finito": 0.0}
 
-    intero = True
+    intero = legge = True                                            # legge: EOS sa leggere il file originale (dalla 1.14)
 
     def _manda(self, d: dict) -> None:
-        r = self.eos.chiama("PUT", "/v2/knowledge/documents", {"application": self.app, "documents": [d]}, timeout=120)
+        r = self.eos.chiama("PUT", "/v2/knowledge/documents", {"application": self.app, "documents": [d]}, timeout=330 if "original" in d else 120)
+        if not r.ok and "original" in d and r.codice not in ("eos_unreachable", "unauthorized", "invalid_api_key"):                                       # un file che EOS non legge non ferma il caricamento: restano i brani
+            if r.codice == "unknown_field" and r.param.endswith("original"): self.legge = False
+            P = d["passages"]; fine = {k: d[k] for k in ("revision", "complete") if k in d}; base = {k: x for k, x in d.items() if k not in ("original", "revision", "complete")}
+            for k in range(0, len(P), LOTTO): self._manda({**base, "passages": P[k:k + LOTTO], "append": k > 0, **(fine if k + LOTTO >= len(P) else {"complete": False} if self.intero else {})})
+            return
         if r.codice == "unknown_field" and "complete" in d: self.intero = False; return self._manda({k: x for k, x in d.items() if k != "complete"})      # EOS che non sa tenere il testo vecchio fino all'ultimo pezzo
         if not r.ok: raise RuntimeError(r.codice)
 
@@ -76,8 +107,9 @@ class Lavoro:
             while fare:
                 fare.sort(key=lambda d: d["id"] not in self.prima); d = fare.pop(0); s.update(fase="costruisce", ora=d["title"]); P = self.rf.brani(d)       # prima i documenti della domanda in corso
                 base = {"id": d["id"], "title": d["title"], "text": "\n".join(P)[:PAGINE]}
-                for k in range(0, max(1, len(P)), LOTTO):
-                    fine = k + LOTTO >= len(P); s["ora"] = f"{d['title']} ({min(k + LOTTO, len(P))}/{len(P)})"; self._manda({**base, "passages": P[k:k + LOTTO], "append": k > 0, **({"revision": d["revision"]} if fine else {"complete": False} if self.intero else {})})
+                o = self.rf.originale(d) if self.legge and P else None; k = 0
+                while k < max(1, len(P)):
+                    passo = INSIEME if o else LOTTO; fine = k + passo >= len(P); s["ora"] = f"{d['title']} ({min(k + passo, len(P))}/{len(P)})"; self._manda({**base, "passages": P[k:k + passo], "append": k > 0, **({"original": o} if o else {}), **({"revision": d["revision"]} if fine else {"complete": False} if self.intero else {})}); k += passo; o = None
                 s["pronti_id"].add(d["id"]); s["pronti"] += 1
             vivi = {d["id"] for d in D}
             for n in noti.values():                                                  # tolti da RAGFlow: non si cancellano, ma non contano più
