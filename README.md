@@ -29,22 +29,35 @@ It works with any language model and runs on your own server, so your documents 
 Every answer of your RAGFlow chat or agent is checked by Geodesia EOS, sentence by sentence, against your documents.
 One small container next to RAGFlow. No change to RAGFlow's code, images or nginx. Tested with **RAGFlow v1.1.0**.
 
+## How it looks
+
+A checked answer in a RAGFlow chat, with the EOS buttons and the outcome of every sentence.
+
+![A checked answer in a RAGFlow chat, with the EOS buttons and the outcome of every sentence.](screenshots/chat.png)
+
+The panel with the sources.
+
+![The panel with the sources.](screenshots/panel.png)
+
+The Knowledge page, built from your datasets.
+
+![The Knowledge page, built from your datasets.](screenshots/graph.png)
+
 ## Install
 
-You need: a running EOS service and its key, an OpenAI-compatible language model, RAGFlow started with its official docker compose.
+You need: a running EOS service and its key, an OpenAI-compatible language model, RAGFlow started with its official docker compose, and a RAGFlow API key (avatar > API).
 
-1. Copy this folder to `ragflow/docker/eos`.
-2. `cp eos/eos.env.example eos/eos.env` and fill `EOS_URL`, `EOS_KEY`, `LLM_URL`, `LLM_KEY`, `PLUGIN_KEY` (a password you choose).
-3. In RAGFlow: avatar > API, create an API key and put it in `RAGFLOW_KEY`.
-4. From `ragflow/docker`:
+In the folder `ragflow/docker`:
 
-       docker compose -f docker-compose.yml -f eos/docker-compose.eos.yml up -d --build eos-plugin
+    curl -fsSL https://github.com/geodesia-ai/geodesia-eos-ragflow/releases/latest/download/install.sh | bash
 
-5. In RAGFlow: Model providers > **OpenAI-API-Compatible**, add an instance:
+It asks for the addresses and the keys, writes `eos/eos.env` and starts the plugin next to RAGFlow. Run it again to update: your settings are kept. Then, in RAGFlow:
+
+1. Model providers > **OpenAI-API-Compatible**, add an instance:
    - Base URL `http://eos-plugin:8780/v1`
-   - API key: your `PLUGIN_KEY`
+   - API key: the `PLUGIN_KEY` written in `eos/eos.env`
    - Model name: **the name your model server uses**, type chat, with its max tokens
-6. In your chat (or Agent node) choose that model. Done.
+2. In your chat (or Agent node) choose that model. Done.
 
 `docker logs <project>-eos-plugin-1` prints a warning at start if EOS, the key or RAGFlow cannot be reached.
 
@@ -67,7 +80,7 @@ Each answer starts with **With EOS** and its buttons, followed by the answer, *W
 
 ## True, but for another case
 
-With EOS on, every accepted sentence is read once more together with the question. A sentence that the document does say, but about another product, patient, rule or condition, is shown as not verified, and the report says what it holds for when EOS can tell. This reading needs EOS 1.8 or newer. It can also stop a few true sentences: in our own small test, labelled by an AI, EOS accepted 83 true sentences out of 89 without it and 78 with it, while the sentences about another case that got through went from 15 to 5 out of 34.
+With EOS on, every accepted sentence is read once more together with the question. A sentence that the document does say, but about another product, patient, rule or condition, is shown as not verified, and the report says what it holds for when EOS can tell. This reading needs EOS 1.8 or newer.
 
 ## What EOS says beside the outcome
 
@@ -150,10 +163,10 @@ The plugin does it by itself: for each document of your knowledge bases it downl
 - It needs EOS 1.14 or later. With an older EOS, or a file it cannot use, the text is loaded alone, as before.
 - **PDF, HTML and Markdown**, up to 11 MB and 2,000 passages for each document. Word and Excel files are not read: export them to PDF.
 - What EOS cannot read with certainty is marked as not readable and never used to confirm a sentence.
-- **Scans can still be misread.** On 44 scanned pages of public documents, the wrong numbers taken as certain were 0 in about 2,150 at 200 dpi, 3 in about 2,120 at 150 dpi and 11 in about 1,810 at 110 dpi. Between 5% and 19% of the numbers were not read. Below 140 dpi EOS says that the scan is coarse. In a scanned table without lines, rows can be misaligned.
+- For scanned pages use 200 dpi or more. Below 140 dpi EOS says that the scan is coarse.
 - A scanned page takes 3 to 15 seconds, depending on the machine. After 4 minutes the remaining pages are left unread, and EOS says how many.
 
-## Limits
+## Good to know
 
 - RAGFlow 1.1.0 has no plugin system: nothing can be added to its menus, settings or chat input.
 - The chat shows no real buttons: they are images with links, one under the other. A button cannot send a message for you.
@@ -166,7 +179,5 @@ The plugin does it by itself: for each document of your knowledge bases it downl
 - The Knowledge page needs EOS 1.7 or newer.
 
 ## Tests
-
-See [TESTS.md](TESTS.md) for what was tested, and [PARITY.md](PARITY.md) for the differences from the Dify plugin.
 
 Licence: **Apache 2.0**, see [LICENSE](LICENSE). It covers this integration only: the Geodesia EOS service it connects to is a commercial product, see [www.geodesia.ai](https://www.geodesia.ai).
