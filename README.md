@@ -168,6 +168,7 @@ The plugin does it by itself: for each document of your knowledge bases it downl
 
 ## Good to know
 
+- **EOS status** also says if there is a newer version of the plugin: it asks the public GitHub page of the releases, with nothing about you in the request.
 - RAGFlow 1.1.0 has no plugin system: nothing can be added to its menus, settings or chat input.
 - The chat shows no real buttons: they are images with links, one under the other. A button cannot send a message for you.
 - The whole answer appears after the check (no word-by-word streaming of the draft).

@@ -296,3 +296,16 @@ def test_to_the_model_arrive_only_the_passages_in_topic(world, q, cleaned):
         x = httpx.post(f"{u}/tools/check_context", json={"question": q + Q, "documents": [{"content": "OFFTOPIC parking", "document_name": "parking.txt"}, {"content": TEXT, "document_name": "pump_x200.txt"}]}, headers={"Authorization": "Bearer " + KEY}, timeout=60).json()
         assert [d["title"] for d in x["documents"]] == (["pump_x200.txt"] if cleaned else ["parking.txt", "pump_x200.txt"]) and x["context_cleaned"] == cleaned and len(x["removed"]) == cleaned
     finally: s.shutdown()
+
+
+@pytest.mark.parametrize("at, new", [("https://github.com/x/y/releases/tag/v99.0.10", "99.0.10"), ("https://github.com/x/y/releases/tag/v0.0.9", ""), ("", ""), (None, "")])
+def test_a_newer_release_is_said_by_the_status_only(monkeypatch, at, new):
+    from types import SimpleNamespace as N
+    from eos_core import release
+    def head(url, **k):
+        assert set(k) == {"timeout", "follow_redirects"}, "no key and nothing else in the request"
+        if at is None: raise OSError("offline")
+        return N(headers={"location": at})
+    monkeypatch.setattr(release, "httpx", N(head=head))
+    from eos_core.client import EosClient
+    assert tools.eos_status(N(eos=lambda: EosClient("http://127.0.0.1:9", "k", timeout=2)), {})["update"] == new

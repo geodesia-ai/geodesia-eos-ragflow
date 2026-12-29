@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from eos_core import online, registry, service, view
 from eos_core.client import Outcome
 from eos_core.documents import read_documents
+from eos_core.release import newer_release
 
 from .conversation import online_in_chat
 from .prompt import passages, without_citations
@@ -85,7 +86,7 @@ def memory_and_receipts(cfg, p: dict) -> dict:
 
 def eos_status(cfg, p: dict) -> dict:
     e = cfg.eos(); a, c = e.ready(), e.capabilities(); d = c.payload if c.ok else {}; mod = d.get("modules") if isinstance(d.get("modules"), dict) else {}
-    return {"ready": a.ok, "memory": d.get("memory") is True, "archive": d.get("store") is True, "modules": sorted(k for k, m in mod.items() if isinstance(m, dict) and m.get("present") and m.get("default") != "off"), "verified": a.ok and c.ok, "error": c.code or a.code}
+    return {"ready": a.ok, "memory": d.get("memory") is True, "archive": d.get("store") is True, "modules": sorted(k for k, m in mod.items() if isinstance(m, dict) and m.get("present") and m.get("default") != "off"), "verified": a.ok and c.ok, "error": c.code or a.code, "update": newer_release("ragflow")}
 
 
 _S, _D = {"type": "string"}, {"type": "string", "description": "Retrieved passages: the formalized_content of Retrieval, or a JSON list of chunks."}
@@ -94,7 +95,7 @@ TOOLS = {
     "verify_answer": (verify_answer, "Check an answer against its sources, sentence by sentence. Treat it as verified only when deliverable is true.", {"question": _S, "answer": _S, "documents": _D, "think_deeper": {"type": "boolean"}, "online_check": {"type": "boolean", "description": "Also look up references and sentences on the web (never sends the documents)."}, "case_id": _S, "round": {"type": "integer"}, "as_of": _S}, ["question", "answer", "documents"]),
     "correct_prompt": (correct_prompt, "Correct a prompt that contains {{CONTEXT}} once.", {"prompt_template": _S, "documents": _D, "answer": _S}, ["prompt_template", "documents"]),
     "memory_and_receipts": (memory_and_receipts, "Read conflicts, proposals, history, pending reviews, or a signed receipt.", {"what": {"type": "string", "enum": sorted(WHAT)}, "evaluation_id": _S}, []),
-    "eos_status": (eos_status, "Is EOS ready, and which modules are on.", {}, []),
+    "eos_status": (eos_status, "Is EOS ready, and which modules are on. `update` is the number of a newer version of the plugin, if there is one.", {}, []),
 }
 
 

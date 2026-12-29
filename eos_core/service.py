@@ -48,11 +48,13 @@ def evaluate(eos: EosClient, body: dict) -> Tuple[Outcome, List[str]]:
 
 
 def check(eos: EosClient, question: str, docs: List[dict], instructions: str = "", as_of: str = "", seconds: float = 20) -> Outcome:
-    o: dict = {"injection_scan": True, "check_versions": True, "max_seconds": seconds}
+    o: dict = {"injection_scan": True, "check_versions": True, "completion_queries": False, "max_seconds": seconds}       # the searches come from /v2/evaluate
     o["as_of"] = _day(as_of)
     c: dict = {"question": question, "passages": for_before(docs), "options": o}
     if instructions.strip(): c["system_prompt"] = instructions
-    return eos.before(c)
+    e = eos.before(c)
+    if e.code == "unknown_option": del o["completion_queries"]; e = eos.before(c)                 # an EOS made before the option
+    return e
 
 
 REASONS = {"off_topic": "off topic", "duplicate": "repeated", "hidden_instruction": "hidden instructions", "t": "EOS took {} of {} passages out of the context"}
