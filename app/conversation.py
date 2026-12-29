@@ -168,11 +168,11 @@ def reply(cfg, body: dict, llm: Callable[[list], dict]) -> dict:
         if network and final: v["online_result"] = online.ask(e, q, final)            # after the judgement on the documents, which does not change; never the documents
         u = save(v)
 
-        deliver = draft if v["clean"] else service.deliver(v)
+        deliver = draft + service.gaps(v) if v["clean"] else service.deliver(v)
         deliver = with_citations(deliver, v, raw)
         sufficiency = ""
         if ctx:
-            suff = "\n\n".join(x for x in (view.sufficiency_line(view.build(val, q, [], "")), view.T["added"].format(len(G)) if G else "", removed,
+            suff = "\n\n".join(x for x in (view.sufficiency_line({**view.build(val, q, [], ""), "not_in_sources": v["not_in_sources"]}), view.T["added"].format(len(G)) if G else "", removed,
                                             view.search_buttons(ctx["searches"], cfg.pages) if not ctx["enough"] else "",
                                             L["hidden"].format(", ".join(str(i + 1) for i in ctx["suspects"])) if ctx["hidden_instructions"] else "") if x)
             sufficiency = f"---\n\n**{view.T['enough_t']}**\n\n{suff}"

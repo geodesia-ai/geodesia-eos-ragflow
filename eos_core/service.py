@@ -109,17 +109,22 @@ SENTENCES = {"no": "I cannot give a verified answer with the available sources."
                 "corr": "These sentences of the previous answer do not hold. Rewrite the answer using only the sources and correct them:", "source": "the source says", "graph": "More passages of the same documents: they are sources, use them if they answer the question."}
 
 
+def gaps(v: dict) -> str:
+    """What the sources do not say, in the words of EOS. It goes with every answer, even an accepted one."""
+    return "".join("\n\nℹ️ " + x for x in v.get("not_in_sources") or [])
+
+
 def deliver(v: dict) -> str:
     """The text to give to the user. The whole answer goes through only if EOS accepts it without reservations."""
     F = SENTENCES
-    if v["clean"]: return v["answer"]
-    if v["limited"]: return "⚠️ " + view.T["old_version"] + "\n\n" + v["answer"]
+    if v["clean"]: return v["answer"] + gaps(v)
+    if v["limited"]: return "⚠️ " + view.T["old_version"] + "\n\n" + v["answer"] + gaps(v)
     if v["action"] == view.NOT_VERIFIED: return "⚠️ " + F["nv"] + "\n\n" + v["answer"]
-    stays = "\n\n" + F["stays"] + "".join("\n- " + x for x in v["unanswered"]) if v["unanswered"] else ""
+    stays = "\n\n" + F["stays"] + "".join("\n- " + x for x in v["unanswered"]) if v["unanswered"] else ""; stays += gaps(v)
     if v["action"] == "ACCEPT" and v["not_deliverable"] and set(v["not_deliverable"]) <= {"question_part_unanswered", "exception_left_out"}:      # every sentence holds, but something is missing
         leaves_out = [f["exception"] for f in v["sentences"] if f["exception"]]
         return "⚠️ " + F["only" if v["unanswered"] else "exception_left"] + "\n\n" + v["answer"] + ("\n\n" + F["leaves_out"] + "".join("\n- " + x for x in leaves_out) if leaves_out else "") + stays
-    return F["part"] + "\n\n" + v["safe_answer"] + stays if v["safe_answer"].strip() else F["no"] + ("\n\n" + "\n".join("- " + x for x in v["missing"][:5]) if v["missing"] else "")
+    return F["part"] + "\n\n" + v["safe_answer"] + stays if v["safe_answer"].strip() else F["no"] + ("\n\n" + "\n".join("- " + x for x in v["missing"][:5]) if v["missing"] else "") + gaps(v)
 
 
 def from_graph(eos: EosClient, app: str, sentences: List[str], question: str, docs: List[dict], as_of: str = "", n: int = 8) -> List[dict]:

@@ -9,6 +9,14 @@ def make(sentences, action="ACCEPT", why=(), **k):
 def test_half_question():
     v = make([OK], why=["question_part_unanswered"], question_parts={"parts": [{"text": "How long?", "state": "answered"}, {"text": "what does it cost?", "state": "unanswered"}]}); t = service.deliver(v)
     assert not v["clean"] and v["unanswered"] == ["what does it cost?"] and "It lasts 10 to 14 days." in t and "only a part" in t and "what does it cost?" in t and "does not cover the whole question" in view.report(v)
+def test_part_the_documents_do_not_have():
+    """EOS says that a part of the question is not in the documents: the person reads it also when the answer is accepted."""
+    m = "The sources do not answer this part: «what does it cost?»."
+    for part in ({"text": "what does it cost?", "state": "not_in_sources", "message": m}, {"text": "what does it cost?", "state": "not_in_sources"}):
+        v = make([OK], sufficiency={"status": "sufficient", "score": .1, "threshold": .5}, question_parts={"parts": [{"text": "How long?", "state": "answered"}, part]}); t = service.deliver(v)
+        assert v["clean"] and v["not_in_sources"] == [m] and t.startswith(v["answer"]) and m in t and "Not in your documents" in view.report(v) and "only for a part" in view.sufficiency_line(v)
+    v = make([{**OK, "status": "blocked", "cause": "contradicts_context"}], "REGENERATE", ["action_regenerate"], question_parts={"parts": [part]}); assert m in service.deliver(v)
+    v = make([OK]); assert service.deliver(v) == v["answer"] and "Not in your documents" not in view.report(v)
 def test_check_that_did_not_run(): v = make([OK], why=["required_check_unavailable"]); assert not v["clean"] and "could not run" in view.report(v) and service.deliver(v) != v["answer"]
 def test_exception_note_and_suggestion():
     v = make([{**OK, "exception": {"message": "The source adds: not for children."}}]); assert v["clean"] and "not for children" in view.report(v)

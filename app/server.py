@@ -157,7 +157,7 @@ class Handler(BaseHTTPRequestHandler):
         """MCP "streamable HTTP", the minimum: initialize, tools/list, tools/call; replies in plain JSON."""
         i, method, p = d.get("id"), d.get("method"), d.get("params") if isinstance(d.get("params"), dict) else {}
         if i is None: return self.send(202, b"")                                    # notifiche
-        if method == "initialize": r = {"protocolVersion": p.get("protocolVersion") or "2025-03-26", "capabilities": {"tools": {}}, "serverInfo": {"name": "geodesia-eos", "version": "0.1.0"}}
+        if method == "initialize": r = {"protocolVersion": p.get("protocolVersion") or "2025-03-26", "capabilities": {"tools": {}}, "serverInfo": {"name": "geodesia-eos", "version": "0.1.1"}}
         elif method == "ping": r = {}
         elif method == "tools/list": r = {"tools": [{"name": n, "description": x, "inputSchema": {"type": "object", "properties": pr, "required": rq}} for n, (_, x, pr, rq) in tools.TOOLS.items()]}
         elif method == "tools/call" and p.get("name") in tools.TOOLS:

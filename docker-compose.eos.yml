@@ -3,7 +3,7 @@
 services:
   eos-plugin:
     build: ./eos
-    image: geodesia-eos-ragflow:0.1.0
+    image: geodesia-eos-ragflow:0.1.1
     env_file: ./eos/eos.env
     ports:
       - "127.0.0.1:${EOS_PLUGIN_PORT:-8780}:8780"   # pages have no password: keep them inside your network
