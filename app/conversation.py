@@ -119,11 +119,12 @@ def reply(cfg, body: dict, llm: Callable[[list], dict]) -> dict:
             _names(rf, q, raw); docs = read_documents(_enrich(raw, rf))
             warnings += registry.wait_for(w, [(d.get("source") or {}).get("id") for d in docs])
             docs = read_documents(_enrich(raw, rf))                        # now the names are known
-        ctx, val, extra, added, G, removed = None, Outcome(False, code="no_documents"), "", [], [], ""
+        ctx, val, extra, added, G, removed, read = None, Outcome(False, code="no_documents"), "", [], [], "", None
         if docs:
             with ThreadPoolExecutor(2) as ex:
                 f = ex.submit(service.check, e, q, docs); val, av = service.evaluate(e, service.evaluation_body(q, docs, app=cfg.app)); before = f.result()
             ctx = service.context_outcome(val, av, before)
+            read = sorted(d["text"] for d in docs)
             if val.ok and not ctx["enough"]:                                          # like the Dify flow: passages from the graph (10) and a second search with the queries of EOS
                 G = _from_graph(e, cfg, ctx["missing"][:6] + ctx["searches"][:4] + [q], q, docs, rf)
                 S = _other_one_searched(rf, ctx["searches"], docs)
@@ -147,14 +148,14 @@ def reply(cfg, body: dict, llm: Callable[[list], dict]) -> dict:
         def judges(answer: str, sources: List[dict], round: int) -> dict:
             clean = without_citations(answer)
             if not clean: return view.build(Outcome(False, code="answer_required", message="The answer is empty."), q, sources, clean)
-            return service.evaluate_and_show(e, service.evaluation_body(q, sources, clean, app=cfg.app, case_id=case_id, round=round, deep_read=ground))
+            return service.quick(e, service.evaluation_body(q, sources, clean, app=cfg.app, case_id=case_id, round=round, deep_read=ground), ctx, sorted(d["text"] for d in sources) == read, round == 0)
 
         def save(v: dict) -> str:
             try: return service.publish(cfg.memory, v, cfg.pages, "stream", cfg.days)[1]
             except Exception as x: v["warnings"].append(f"plugin:panel_not_saved:{type(x).__name__}"); return ""       # noqa: BLE001 - the judgement holds even without a panel
 
         v = judges(draft, everyone, 0); v["warnings"] += warnings; first, told = None, ""
-        redo = v["action"] != view.NOT_VERIFIED and (v["counts"]["blocked"] > 0 or v["action"] == "REGENERATE" or any(f.get("other_source") for f in v["sentences"]))
+        redo = service.stopped(v) or v["action"] == "REGENERATE"
         if redo:
             G2 = _from_graph(e, cfg, [f["text"] for f in v["sentences"] if f["state"] == "blocked" or f.get("other_source")][:10] + v["missing"][:5] + [q], q, everyone, rf)
             k = "\n\n".join(x for x in (service.corrections(v), service.passages_as_text(G2)) if x)

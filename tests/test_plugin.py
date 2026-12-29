@@ -309,3 +309,15 @@ def test_a_newer_release_is_said_by_the_status_only(monkeypatch, at, new):
     monkeypatch.setattr(release, "httpx", N(head=head))
     from eos_core.client import EosClient
     assert tools.eos_status(N(eos=lambda: EosClient("http://127.0.0.1:9", "k", timeout=2)), {})["update"] == new
+
+
+def test_the_searches_are_written_once(monkeypatch):
+    """EOS writes them when it reads the question: the answer asks for them again only if the passages changed or the action depends on them."""
+    from eos_core import service
+    V = lambda action, blocked=0, state="insufficient": {"action": action, "counts": {"blocked": blocked}, "sentences": [], "sufficiency": {"state": state}, "missing": [], "searches": []}
+    C = {"missing": ["m"], "searches": ["s"]}
+    for v, same, again, asked, filled in ((V("ACCEPT", state="sufficient"), True, True, ["off"], False), (V("REGENERATE", 1), False, True, ["off"], True), (V("REGENERATE", 1), True, False, ["off", None], False),
+                                          (V("ACCEPT"), True, True, ["off"], True), (V("ACCEPT"), False, True, ["off", None], False), (V("REGENERATE"), True, True, ["off", None], False), (V("NOT_VERIFIED"), True, True, ["off"], False)):
+        seen = []; monkeypatch.setattr(service, "evaluate_and_show", lambda e, b: seen.append(b.get("modules", {}).get("queries")) or {**v})
+        r = service.quick(None, {"question": "q"}, C, same, again); assert seen == asked and (r["searches"] == ["s"] and r["missing"] == ["m"]) is filled, (v, same, again)
+    assert service.quick(None, {}, None, True, True)

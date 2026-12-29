@@ -93,6 +93,20 @@ def evaluate_and_show(eos: EosClient, body: dict) -> dict:
     e, av = evaluate(eos, body); v = view.build(e, body["question"], body["documents"], body.get("answer", "")); v["warnings"] += av; return v
 
 
+def stopped(v: dict) -> bool:
+    """A sentence was blocked, or holds for another source: the answer is to be written again."""
+    return v["action"] != view.NOT_VERIFIED and (v["counts"]["blocked"] > 0 or any(f.get("other_source") for f in v["sentences"]))
+
+
+def quick(eos: EosClient, body: dict, ctx: dict | None, same: bool, again: bool) -> dict:
+    """evaluate_and_show, faster. EOS takes a while to write what is missing and the searches to run, and it already did so for the question (`ctx`, from context_outcome): it writes them again only if the passages are no
+    longer the `same`, or if the action depends on them (without searches EOS never says RETRIEVE). `again`: a stopped answer will be written again, so nobody reads the searches of this one."""
+    ctx = ctx or {}; v = evaluate_and_show(eos, {**body, "modules": {**body.get("modules", {}), "queries": "off"}})
+    if v["action"] == view.NOT_VERIFIED or v["sufficiency"]["state"] == "sufficient": return v
+    if again and stopped(v) or v["action"] == "ACCEPT" and same and ctx.get("searches"): v.update({x: v[x] or ctx.get(x, []) for x in ("missing", "searches")}); return v
+    return evaluate_and_show(eos, body)
+
+
 INJECTIONS = ("injected_instruction", "injected_instruction_suspect")
 
 
