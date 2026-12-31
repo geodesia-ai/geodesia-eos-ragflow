@@ -116,6 +116,13 @@ def test_sentence_invented_rewritten(p):
     assert "zebras" not in r.split("**Was there enough")[0]
 
 
+@pytest.mark.parametrize("q, written, judged", [(Q, 0, 1), (Q + " MISSING", 1, 2), (Q + " FLAGGED", 0, 1), (Q + " FIVE_HUNDRED", 0, 1)])
+def test_new_searches_only_when_the_draft_does_not_hold(world, q, written, judged):
+    """EOS writes them once, RAGFlow runs them, and the answer is written again. For an answer that holds nobody asks for them."""
+    s, url = fake_eos.start(); _, u = plugin(world, EOS_URL=url, EOS_KEY=fake_eos.KEY); ask(u, q); E = [b for _, r, b in s.views if r == "/v2/evaluate"]
+    assert sum("queries" not in (b.get("modules") or {}) for b in E) == written and len({b["answer"] + str(b["round"]) for b in E if b.get("answer")}) == judged
+
+
 def test_passages_of_the_graph_only_from_the_same_dataset(p):
     ask(p[1], Q + " zebra"); seen = json.dumps(fake_model.SEEN[-3:]); assert "99 bar" not in seen
 
@@ -311,13 +318,12 @@ def test_a_newer_release_is_said_by_the_status_only(monkeypatch, at, new):
     assert tools.eos_status(N(eos=lambda: EosClient("http://127.0.0.1:9", "k", timeout=2)), {})["update"] == new
 
 
-def test_the_searches_are_written_once(monkeypatch):
-    """EOS writes them when it reads the question: the answer asks for them again only if the passages changed or the action depends on them."""
+def test_the_searches_are_written_once():
+    """EOS writes them when it reads the question. The judgement of an answer never asks for them again: it takes the ones of the question, when the passages are not enough."""
     from eos_core import service
-    V = lambda action, blocked=0, state="insufficient": {"action": action, "counts": {"blocked": blocked}, "sentences": [], "sufficiency": {"state": state}, "missing": [], "searches": []}
-    C = {"missing": ["m"], "searches": ["s"]}
-    for v, same, again, asked, filled in ((V("ACCEPT", state="sufficient"), True, True, ["off"], False), (V("REGENERATE", 1), False, True, ["off"], True), (V("REGENERATE", 1), True, False, ["off", None], False),
-                                          (V("ACCEPT"), True, True, ["off"], True), (V("ACCEPT"), False, True, ["off", None], False), (V("REGENERATE"), True, True, ["off", None], False), (V("NOT_VERIFIED"), True, True, ["off"], False)):
-        seen = []; monkeypatch.setattr(service, "evaluate_and_show", lambda e, b: seen.append(b.get("modules", {}).get("queries")) or {**v})
-        r = service.quick(None, {"question": "q"}, C, same, again); assert seen == asked and (r["searches"] == ["s"] and r["missing"] == ["m"]) is filled, (v, same, again)
-    assert service.quick(None, {}, None, True, True)
+    D = [{"text": "a", "title": "t"}]; b = service.evaluation_body("q", D, "a"); assert b["modules"] == {"queries": "off"} and "modules" not in service.evaluation_body("q", D) and "modules" not in service.evaluation_body("q", D, "a", memory=False)
+    assert service.evaluation_body("q", D, "a", integrita=False)["modules"] == {"queries": "off", "integrity": "off"}
+    V = lambda action, state="insufficient": {"action": action, "sufficiency": {"state": state}, "missing": [], "searches": []}; C = {"missing": ["m"], "searches": ["s"]}
+    for v, filled in ((V("ACCEPT", "sufficient"), False), (V("ACCEPT"), True), (V("REGENERATE"), True), (V("NOT_VERIFIED"), False)):
+        r = service.with_searches(v, C); assert (r["searches"] == ["s"] and r["missing"] == ["m"]) is filled, v
+    assert service.with_searches(V("ACCEPT"), None)["searches"] == []

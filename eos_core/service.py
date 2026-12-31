@@ -25,7 +25,8 @@ def evaluation_body(question: str, docs: List[dict], answer: str = "", *, app: s
     if answer.strip(): c["answer"] = answer
     c["as_of"] = _day(as_of)                                                # without a date EOS does not exclude expired versions
     if re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", case_id or ""): c["case_id"] = case_id
-    if not integrita: c["modules"] = {"integrity": "off"}                              # otherwise automatic: asked "on" with a single document, EOS sends everything to REVIEW (evaluation_unavailable)
+    if memory and answer.strip(): c["modules"] = {"queries": "off"}                 # when the passages are not enough EOS also writes new searches, which take longer than the judgement: the check of the context gives them, before the answer. The page to try EOS keeps them
+    if not integrita: c["modules"] = {**c.get("modules", {}), "integrity": "off"}                              # otherwise automatic: asked "on" with a single document, EOS sends everything to REVIEW (evaluation_unavailable)
     if memory and answer.strip(): c["reading"] = {"named_source": "graph", "question_scope": "on"}              # three checks per sentence: G1V on the sources found, on the facts of the graph, and together with the question (true, but for another case?)
     if deep_read and answer.strip(): c["reading"] = {**c.get("reading", {}), "depth": "deep"}                       # "think deeper": EOS reads the accepted sentences again in several ways
     if memory: c["knowledge"] = {"application": app, "mode": "private_stateful"}; c["receipt"] = {"return": True, "store": True}
@@ -67,7 +68,9 @@ def clean_up(eos: EosClient, question: str, rows: List[dict], as_of: str = "", s
     except InvalidDocuments as e: r["error"] = str(e); return r
     if not L or not question.strip(): return r
     if len(L) > MAX_DOCUMENTS: r["error"] = f"more than {MAX_DOCUMENTS} documents"; return r
-    e = eos.before({"question": question, "passages": for_before([d for _, d in L]), "options": {"clean_context": True, "completion_queries": False, "injection_scan": True, "check_versions": False, "max_seconds": seconds, "as_of": _day(as_of)}})
+    body = {"question": question, "passages": for_before([d for _, d in L]), "options": {"clean_context": True, "completion_queries": False, "injection_scan": True, "check_versions": False, "engine_readings": False, "max_seconds": seconds, "as_of": _day(as_of)}}
+    e = eos.before(body)
+    if e.code == "unknown_option": del body["options"]["engine_readings"]; e = eos.before(body)                 # an EOS before 1.15.5 also reads what is not used here: slower, same outcome
     c = e.payload.get("clean_context") if e.ok else None; c = c if isinstance(c, dict) else {}; T = {x["passage"]: str(x.get("reason") or "") for x in c.get("removed") or [] if isinstance(x, dict) and type(x.get("passage")) is int}; K = c.get("kept")
     if not isinstance(K, list) or not all(type(i) is int for i in K) or sorted([*K, *T]) != list(range(len(L))): r["error"] = "clean_context_not_available" if e.ok or e.code == "unknown_option" else e.code or "eos_malformed"; return r
     return {"keep": [L[i][0] for i in K], "removed": [{"row": L[i][0], "reason": T[i], "title": L[i][1].get("title", ""), "text": L[i][1]["text"]} for i in sorted(T)], "cleaned": c.get("topic_check") in ("read", "read_in_part", "restored", "not_requested"), "error": "" if c.get("topic_check") != "not_read" else "topic_not_read"}
@@ -98,13 +101,10 @@ def stopped(v: dict) -> bool:
     return v["action"] != view.NOT_VERIFIED and (v["counts"]["blocked"] > 0 or any(f.get("other_source") for f in v["sentences"]))
 
 
-def quick(eos: EosClient, body: dict, ctx: dict | None, same: bool, again: bool) -> dict:
-    """evaluate_and_show, faster. EOS takes a while to write what is missing and the searches to run, and it already did so for the question (`ctx`, from context_outcome): it writes them again only if the passages are no
-    longer the `same`, or if the action depends on them (without searches EOS never says RETRIEVE). `again`: a stopped answer will be written again, so nobody reads the searches of this one."""
-    ctx = ctx or {}; v = evaluate_and_show(eos, {**body, "modules": {**body.get("modules", {}), "queries": "off"}})
-    if v["action"] == view.NOT_VERIFIED or v["sufficiency"]["state"] == "sufficient": return v
-    if again and stopped(v) or v["action"] == "ACCEPT" and same and ctx.get("searches"): v.update({x: v[x] or ctx.get(x, []) for x in ("missing", "searches")}); return v
-    return evaluate_and_show(eos, body)
+def with_searches(v: dict, ctx: dict | None) -> dict:
+    """The judgement comes without searches: beside it go the ones EOS wrote for the question before the answer (`ctx`, from context_outcome), when the passages are not enough."""
+    if v["action"] != view.NOT_VERIFIED and v["sufficiency"]["state"] != "sufficient": v.update({x: v[x] or (ctx or {}).get(x, []) for x in ("missing", "searches")})
+    return v
 
 
 INJECTIONS = ("injected_instruction", "injected_instruction_suspect")

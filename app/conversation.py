@@ -119,17 +119,15 @@ def reply(cfg, body: dict, llm: Callable[[list], dict]) -> dict:
             _names(rf, q, raw); docs = read_documents(_enrich(raw, rf))
             warnings += registry.wait_for(w, [(d.get("source") or {}).get("id") for d in docs])
             docs = read_documents(_enrich(raw, rf))                        # now the names are known
-        ctx, val, extra, added, G, removed, read = None, Outcome(False, code="no_documents"), "", [], [], "", None
+        ctx, val, extra, added, G, removed = None, Outcome(False, code="no_documents"), "", [], [], ""
         if docs:
             with ThreadPoolExecutor(2) as ex:
-                f = ex.submit(service.check, e, q, docs); val, av = service.evaluate(e, service.evaluation_body(q, docs, app=cfg.app)); before = f.result()
+                f = ex.submit(service.check, e, q, docs); val, av = service.evaluate(e, {**service.evaluation_body(q, docs, app=cfg.app), "modules": {"queries": "off"}}); before = f.result()
             ctx = service.context_outcome(val, av, before)
-            read = sorted(d["text"] for d in docs)
-            if val.ok and not ctx["enough"]:                                          # like the Dify flow: passages from the graph (10) and a second search with the queries of EOS
-                G = _from_graph(e, cfg, ctx["missing"][:6] + ctx["searches"][:4] + [q], q, docs, rf)
-                S = _other_one_searched(rf, ctx["searches"], docs)
+            if val.ok and not ctx["enough"]:                                          # passages from the graph (10). The new searches wait: they are written only if the draft does not hold
+                G = _from_graph(e, cfg, ctx["missing"][:6] + [q], q, docs, rf)
                 seen = {x["text"] for x in docs}
-                added = [d for d in _joined(read_documents(G), read_documents(_enrich(S, rf))) if d["text"] not in seen]
+                added = [d for d in read_documents(G) if d["text"] not in seen]
             P = service.clean_up(e, q, raw + added)                            # the model receives only the passages that EOS keeps: those of RAGFlow and those added
             keep = set(P["keep"]); removed = service.removed_in_chat(P, len(raw) + len(added))
             if P["error"]: warnings.append("plugin:context_not_cleaned:" + P["error"])
@@ -148,23 +146,29 @@ def reply(cfg, body: dict, llm: Callable[[list], dict]) -> dict:
         def judges(answer: str, sources: List[dict], round: int) -> dict:
             clean = without_citations(answer)
             if not clean: return view.build(Outcome(False, code="answer_required", message="The answer is empty."), q, sources, clean)
-            return service.quick(e, service.evaluation_body(q, sources, clean, app=cfg.app, case_id=case_id, round=round, deep_read=ground), ctx, sorted(d["text"] for d in sources) == read, round == 0)
+            return service.with_searches(service.evaluate_and_show(e, service.evaluation_body(q, sources, clean, app=cfg.app, case_id=case_id, round=round, deep_read=ground)), ctx)
 
         def save(v: dict) -> str:
             try: return service.publish(cfg.memory, v, cfg.pages, "stream", cfg.days)[1]
             except Exception as x: v["warnings"].append(f"plugin:panel_not_saved:{type(x).__name__}"); return ""       # noqa: BLE001 - the judgement holds even without a panel
 
         v = judges(draft, everyone, 0); v["warnings"] += warnings; first, told = None, ""
-        redo = service.stopped(v) or v["action"] == "REGENERATE"
+        short = bool(ctx) and v["action"] not in ("ACCEPT", view.NOT_VERIFIED) and v["sufficiency"]["state"] != "sufficient"
+        redo = service.stopped(v) or v["action"] == "REGENERATE" or short
         if redo:
-            G2 = _from_graph(e, cfg, [f["text"] for f in v["sentences"] if f["state"] == "blocked" or f.get("other_source")][:10] + v["missing"][:5] + [q], q, everyone, rf)
+            found = []
+            if short:                                                               # now the searches are used: EOS writes them, RAGFlow runs them, the rewrite has what they find
+                w2, _ = service.evaluate(e, service.evaluation_body(q, docs, app=cfg.app)); c = service.context_outcome(w2, [], Outcome(False)); ctx.update({x: ctx[x] or c[x] for x in ("missing", "searches")})
+                seen = {x["text"] for x in everyone}; S = [d for d in _other_one_searched(rf, ctx["searches"], docs) if d["content"] not in seen]
+                if S: P = service.clean_up(e, q, S); found = [] if P["error"] else [S[i] for i in P["keep"]]
+            G2 = found + _from_graph(e, cfg, [f["text"] for f in v["sentences"] if f["state"] == "blocked" or f.get("other_source")][:10] + (v["missing"] or ctx["missing"] if ctx else [])[:5] + (ctx["searches"][:4] if ctx else []) + [q], q, everyone, rf)
             k = "\n\n".join(x for x in (service.corrections(v), service.passages_as_text(G2)) if x)
             second_pass = llm(with_passages(msgs, extra) + [{"role": "assistant", "content": draft}, {"role": "user", "content": REWRITE.format(question=q, draft=draft, corrections=k, prompt=v["corrected_prompt"])}])
             fresh = THOUGHT.sub("", text(second_pass)).strip()
             if fresh:
                 if network: v["online_result"] = online.postponed()                        # in the panel of the draft: only the final answer is searched on the web
                 save(v); first, told, draft = v, view.sent_prompt(k, v["corrected_prompt"]), fresh
-                v = judges(fresh, _joined(everyone, read_documents(_enrich(G2, None)), maximum=24), 1); v["warnings"] += warnings
+                v = judges(fresh, _joined(everyone, read_documents(_enrich(G2, rf if found else None)), maximum=24), 1); v["warnings"] += warnings
         final = without_citations(draft)
         if network and final: v["online_result"] = online.ask(e, q, final)            # after the judgement on the documents, which does not change; never the documents
         u = save(v)
